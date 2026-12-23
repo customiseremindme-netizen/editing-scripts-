@@ -23,7 +23,7 @@ export async function verifyPassword(password, stored) {
 }
 
 // Compared against when the email is unknown, so both cases take the same time.
-const decoy = await hashPassword(token());
+const decoy = hashPassword(token());
 
 const COOKIE = { customer: 'sid', admin: 'asid' };
 const HOURS = { customer: 24 * 30, admin: 12 };
@@ -94,7 +94,7 @@ export const safeNext = (value, fallback) => (/^\/(?![/\\])[^\s\\]*$/.test(value
 
 export async function checkLogin(emailInput, password, role) {
   const user = db.get('SELECT * FROM users WHERE email = ?', oneLine(emailInput, 254).toLowerCase());
-  const ok = await verifyPassword(password || '', user?.password_hash || decoy);
+  const ok = await verifyPassword(password || '', user?.password_hash || (await decoy));
   if (!user || !ok || (role === 'admin' && user.role !== 'admin')) throw new UserError('That email and password do not match.', 401);
   if (user.blocked) throw new UserError('This account is blocked. Please contact support.', 403);
   return user;
