@@ -18,7 +18,7 @@ export const headers = helmet({
       upgradeInsecureRequests: config.https ? [] : null,
     },
   },
-  strictTransportSecurity: config.https,
+  strictTransportSecurity: config.https && { maxAge: 31536000, includeSubDomains: false },
   crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' }, // Razorpay opens bank pages in a popup
   crossOriginEmbedderPolicy: false,
   referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
