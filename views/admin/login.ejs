@@ -1,0 +1,10 @@
+<form class="card signin" method="post" action="/admin/login">
+  <h1><%= store.store_name %></h1><p class="muted">Sign in to manage the store.</p>
+  <% if (flash) { %><p class="notice <%= flash.type %>"><%= flash.text %></p><% } %>
+  <% if (error) { %><p class="notice error" role="alert"><%= error %></p><% } %>
+  <input type="hidden" name="next" value="<%= next %>">
+  <label>Email<input type="email" name="email" value="<%= email %>" autocomplete="username" required autofocus></label>
+  <label>Password<input type="password" name="password" autocomplete="current-password" required></label>
+  <button class="btn primary wide">Sign in</button>
+  <a class="muted small" href="/forgot">Forgot your password?</a>
+</form>

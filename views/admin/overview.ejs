@@ -1,0 +1,34 @@
+<%
+const n = report.now, b = report.before;
+const change = (a, c) => { if (!c) return a ? 'None in the previous period' : 'Same as before'; const p = Math.round(((a - c) / c) * 100); return p === 0 ? 'Same as the previous period' : `${p > 0 ? 'Up' : 'Down'} ${Math.abs(p)}% on the previous period`; };
+const aov = n.paid_orders ? Math.round(n.revenue / n.paid_orders) : 0, aovB = b.paid_orders ? Math.round(b.revenue / b.paid_orders) : 0;
+const open = checks.filter((c) => !c.ok);
+%>
+<div class="head"><h1>Overview</h1><nav class="seg" aria-label="Period"><% for (const d of [7, 30, 90]) { %><a href="?days=<%= d %>"<% if (d === report.days) { %> aria-current="true"<% } %>><%= d %> days</a><% } %></nav></div>
+
+<% if (todo.review || todo.reviews || todo.messages || todo.failedMail) { %><div class="todo">
+  <% if (todo.review) { %><a href="/admin/orders?status=review"><b><%= todo.review %></b> UPI <%= todo.review === 1 ? 'payment' : 'payments' %> to check</a><% } %>
+  <% if (todo.reviews) { %><a href="/admin/reviews"><b><%= todo.reviews %></b> <%= todo.reviews === 1 ? 'review' : 'reviews' %> to approve</a><% } %>
+  <% if (todo.messages) { %><a href="/admin/messages"><b><%= todo.messages %></b> new <%= todo.messages === 1 ? 'message' : 'messages' %></a><% } %>
+  <% if (todo.failedMail) { %><a href="/admin/settings#email"><b><%= todo.failedMail %></b> <%= todo.failedMail === 1 ? 'email' : 'emails' %> failed this week</a><% } %>
+</div><% } %>
+
+<% if (open.length) { %><section class="card setup"><h2>Before you open the store</h2><ul><% for (const c of checks) { %><li class="<%= c.ok ? 'ok' : '' %>"><span class="tick"><% if (c.ok) { %><%- include('../partials/icon', { name: 'check', size: 14 }) %><% } %></span><div><% if (c.ok) { %><s><%= c.text %></s><% } else { %><a href="<%= c.href %>"><%= c.text %></a><span class="muted"><%= c.hint %></span><% } %></div></li><% } %></ul></section><% } %>
+
+<section class="card sales">
+  <div class="figures">
+    <div class="lead"><span>Revenue</span><strong><%= money(n.revenue) %></strong><small><%= change(n.revenue, b.revenue) %></small></div>
+    <div><span>Orders</span><strong><%= n.orders %></strong><small><%= change(n.orders, b.orders) %></small></div>
+    <div><span>Average order</span><strong><%= money(aov) %></strong><small><%= change(aov, aovB) %></small></div>
+    <div><span>Buyers</span><strong><%= n.buyers %></strong><small><%= change(n.buyers, b.buyers) %></small></div>
+    <div><span>Refunded</span><strong><%= money(n.refunds) %></strong><small><%= n.downloads %> <%= n.downloads === 1 ? 'download' : 'downloads' %> served</small></div>
+  </div>
+  <figure class="chart" id="chart" aria-label="Revenue per day for the last <%= report.days %> days"><figcaption>Revenue per day</figcaption><div class="plot"></div><div class="tip" hidden></div>
+    <script type="application/json" id="chart-data"><%- json(report.series) %></script></figure>
+  <details class="table-view"><summary>Show as a table</summary><div class="scroll"><table><thead><tr><th>Day</th><th class="num">Orders</th><th class="num">Revenue</th></tr></thead><tbody><% for (const d of [...report.series].reverse()) { %><tr><td><%= date(d.date + 'T12:00:00Z') %></td><td class="num"><%= d.orders %></td><td class="num"><%= money(d.revenue) %></td></tr><% } %></tbody></table></div></details>
+</section>
+
+<div class="two">
+  <section class="card"><h2>Best sellers</h2><% if (!report.top.length) { %><p class="muted">Nothing sold in this period yet.</p><% } else { const max = Math.max(...report.top.map((t) => t.revenue), 1); %><ol class="bars"><% for (const t of report.top) { %><li><div><a href="/admin/products/<%= t.id %>"><%= t.title %></a><span><%= money(t.revenue) %> <small class="muted">from <%= t.sold %></small></span></div><i style="width:<%= Math.max(1, Math.round((t.revenue / max) * 100)) %>%"></i></li><% } %></ol><% } %></section>
+  <section class="card"><div class="head"><h2>Recent orders</h2><a href="/admin/orders">All orders</a></div><% if (!recent.length) { %><p class="muted">Orders will show up here as soon as someone buys.</p><% } else { %><ul class="feed"><% for (const o of recent) { %><li><a href="/admin/orders/<%= o.id %>"><span><b><%= o.name %></b><small class="muted"><%= dateTime(o.created_at) %></small></span><span><%= money(o.total) %><%- include('_status', { status: o.status }) %></span></a></li><% } %></ul><% } %></section>
+</div>

@@ -1,0 +1,3 @@
+<li class="card"><div class="pic"><% if (p.image) { %><img src="/media/<%= p.image %>-s.webp" alt="" width="720" height="540" loading="lazy"><% } %></div>
+<h3><a href="/product/<%= p.slug %>"><%= p.title %></a></h3><p><%= p.subtitle %></p>
+<div class="foot"><span class="tag"><%= p.price ? money(p.price) : 'Free' %></span><% if (p.compare_price) { %><span class="was"><%= money(p.compare_price) %></span><% } %><% if (p.review_count) { %><span class="in-cat"><span class="stars" aria-hidden="true">★</span> <%= p.rating %> (<%= p.review_count %>)</span><% } else { %><span class="in-cat"><%= p.category_name || '' %></span><% } %></div></li>

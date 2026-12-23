@@ -1,0 +1,6 @@
+<%- include('_top') %>
+<h1 style="font-size:23px;line-height:1.25;margin:0 0 12px">New order: <%= money(order.total) %></h1>
+<p><strong><%= order.name %></strong><br><%= order.email %><%= order.phone ? ` · ${order.phone}` : '' %></p>
+<ul style="padding-left:20px"><% for (const i of items) { %><li><%= i.title %></li><% } %></ul>
+<%- include('_button', { href: `${baseUrl}/admin/orders/${order.id}`, text: 'Open the order' }) %>
+<%- include('_bottom') %>

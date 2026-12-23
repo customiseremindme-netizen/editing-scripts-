@@ -1,0 +1,6 @@
+<%- include('_top') %>
+<h1 style="font-size:23px;line-height:1.25;margin:0 0 12px">Your orders</h1>
+<p>Here are the private links to your orders. Open one to download your files again.</p>
+<% for (const o of orders) { %><p style="margin:12px 0"><a href="<%= baseUrl %>/order/<%= o.token %>" style="color:#1a1a1a;font-weight:bold"><%= o.number %></a><br><span style="color:#555;font-size:14px"><%= date(o.paid_at) %> · <%= money(o.total) %></span></p><% } %>
+<p style="font-size:14px;color:#555">If you did not ask for this, you can ignore it.</p>
+<%- include('_bottom') %>

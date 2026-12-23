@@ -1,0 +1,17 @@
+<%
+const d = {
+  home: 'M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',
+  orders: 'M6 2h12v20l-3-2-3 2-3-2-3 2zM9 7h6M9 11h6M9 15h3',
+  box: 'M12 2 3 7v10l9 5 9-5V7zM3 7l9 5 9-5M12 12v10',
+  tag: 'M3 3h8l10 10-8 8L3 11zM7.5 7.5h.01',
+  users: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21v-1a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v1M16 3.5a4 4 0 0 1 0 7M18 14.5a6 6 0 0 1 4 5.5v1',
+  percent: 'M19 5 5 19M7.5 9.5a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM16.5 18.5a2 2 0 1 0 0-4 2 2 0 0 0 0 4z',
+  star: 'm12 2.5 2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.3l-5.9 3.2 1.2-6.5L2.5 9.4l6.6-.9z',
+  mail: 'M3 5h18v14H3zM3 6l9 7 9-7',
+  page: 'M6 2h8l5 5v15H6zM14 2v5h5M9 12h7M9 16h7',
+  gear: 'M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM19.4 13.5a7.6 7.6 0 0 0 0-3l2-1.5-2-3.4-2.3 1a7.6 7.6 0 0 0-2.6-1.5L14.2 2.6h-4l-.4 2.5a7.6 7.6 0 0 0-2.6 1.5l-2.3-1-2 3.4 2 1.5a7.6 7.6 0 0 0 0 3l-2 1.5 2 3.4 2.3-1a7.6 7.6 0 0 0 2.6 1.5l.4 2.5h4l.4-2.5a7.6 7.6 0 0 0 2.6-1.5l2.3 1 2-3.4z',
+  menu: 'M3 6h18M3 12h18M3 18h18', close: 'M5 5l14 14M19 5 5 19', plus: 'M12 4v16M4 12h16', search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM16 16l5 5',
+  cart: 'M3 4h2.5l2.3 11h10.4l2-8H6.6M9.5 20.5h.01M16.5 20.5h.01', user: 'M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zM4 21a8 8 0 0 1 16 0',
+  download: 'M12 3v12M7 10.5l5 5 5-5M4 20h16', check: 'm4 12.5 5.5 5.5L20 7', arrow: 'M4 12h16M14 6l6 6-6 6', external: 'M14 4h6v6M20 4l-9 9M18 14v6H4V6h6', lock: 'M6 11h12v10H6zM8.5 11V7.5a3.5 3.5 0 0 1 7 0V11', play: 'M7 4.5v15l12-7.5z', out: 'M10 4H4v16h6M9 12h12M16 7l5 5-5 5',
+}[name];
+%><svg class="i" viewBox="0 0 24 24" width="<%= locals.size || 20 %>" height="<%= locals.size || 20 %>" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="<%= d %>"/></svg>

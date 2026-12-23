@@ -1,0 +1,46 @@
+<%
+const wa = store.whatsapp.replace(/\D/g, '');
+const pageTitle = title ? `${title} | ${store.store_name}` : `${store.store_name}: ${store.tagline}`;
+const desc = locals.description || store.tagline;
+%><!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title><%= pageTitle %></title>
+<meta name="description" content="<%= desc %>">
+<% if (locals.noindex) { %><meta name="robots" content="noindex"><% } else { %><link rel="canonical" href="<%= canonical %>"><% } %>
+<meta property="og:title" content="<%= title || store.store_name %>"><meta property="og:description" content="<%= desc %>"><meta property="og:site_name" content="<%= store.store_name %>"><meta property="og:type" content="website"><meta property="og:url" content="<%= canonical %>">
+<% if (locals.ogImage) { %><meta property="og:image" content="<%= ogImage %>"><meta name="twitter:card" content="summary_large_image"><% } %>
+<meta name="theme-color" content="#0b5a66">
+<link rel="icon" href="<%= asset('img/favicon.svg') %>" type="image/svg+xml">
+<link rel="preload" href="/assets/fonts/archivo-latin-standard-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="<%= asset('css/store.css') %>">
+<script src="<%= asset('js/store.js') %>" defer></script>
+<% if (locals.gateway) { %><script src="https://checkout.razorpay.com/v1/checkout.js" defer></script><% } %>
+<% if (locals.ld) { %><script type="application/ld+json"><%- json(ld) %></script><% } %>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<% if (store.announcement) { %><div class="bar"><%= store.announcement %></div><% } %>
+<header class="hdr"><div class="in">
+  <button class="ib" id="menu-btn" aria-label="Menu" aria-expanded="false" aria-controls="drawer"><%- include('../partials/icon', { name: 'menu', size: 24 }) %></button>
+  <a class="logo" href="/"><img src="<%= asset('img/favicon.svg') %>" width="34" height="34" alt=""><%= store.store_name %></a>
+  <div class="drawer" id="drawer">
+    <nav aria-label="Shop"><a href="/shop"<% if (path === '/shop') { %> aria-current="page"<% } %>>All tools</a><% for (const c of navCategories) if (c.count) { %><a href="/category/<%= c.slug %>"<% if (path === `/category/${c.slug}`) { %> aria-current="page"<% } %>><%= c.name %></a><% } %></nav>
+    <form class="find" action="/shop" role="search"><%- include('../partials/icon', { name: 'search', size: 18 }) %><input type="search" name="q" placeholder="Search tools" aria-label="Search tools"></form>
+  </div>
+  <div class="tools"><a class="ib" href="<%= user ? '/account' : '/login' %>" aria-label="<%= user ? 'Your account' : 'Sign in' %>"><%- include('../partials/icon', { name: 'user', size: 23 }) %></a><a class="ib" href="/cart" aria-label="Cart, <%= cartCount %> items"><%- include('../partials/icon', { name: 'cart', size: 24 }) %><% if (cartCount) { %><b><%= cartCount %></b><% } %></a></div>
+</div></header>
+<% if (flash) { %><div class="flash"><p class="note <%= flash.type === 'error' ? 'error' : '' %>" role="status"><%= flash.text %></p></div><% } %>
+<main id="main"><%- body %></main>
+<footer class="ftr"><div class="in">
+  <div class="cols">
+    <div><a class="logo" href="/"><img src="<%= asset('img/favicon.svg') %>" width="34" height="34" alt=""><%= store.store_name %></a><p style="max-width:34ch;margin:14px 0 0"><%= store.tagline %>.</p>
+      <form class="sub" method="post" action="/subscribe"><input type="email" name="email" placeholder="Your email" aria-label="Email for news about new tools" required><input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true"><button class="btn go sm">Tell me</button></form><p class="small" style="margin-top:8px">One email when a new tool is out.</p></div>
+    <div><h3>Shop</h3><ul><li><a href="/shop">All tools</a></li><% for (const c of navCategories) if (c.count) { %><li><a href="/category/<%= c.slug %>"><%= c.name %></a></li><% } %></ul></div>
+    <div><h3>Help</h3><ul><li><a href="/find-order">Find my order</a></li><li><a href="/account">Your account</a></li><li><a href="/contact">Contact</a></li><% if (wa) { %><li><a href="https://wa.me/<%= wa %>">WhatsApp</a></li><% } %><% if (store.instagram) { %><li><a href="<%= store.instagram %>">Instagram</a></li><% } %><% if (store.youtube) { %><li><a href="<%= store.youtube %>">YouTube</a></li><% } %><% if (store.linkedin) { %><li><a href="<%= store.linkedin %>">LinkedIn</a></li><% } %></ul></div>
+    <div><h3>Policies</h3><ul><% for (const p of footerPages) { %><li><a href="/info/<%= p.slug %>"><%= p.title %></a></li><% } %></ul></div>
+  </div>
+  <div class="legal"><p>© <%= day().slice(0, 4) %> <%= store.legal_name || store.store_name %><%= store.gst_enabled === '1' ? `. GSTIN ${store.gstin}` : '' %>. Prices are in Indian rupees<%= store.gst_enabled === '1' ? ' and include GST' : '' %>.</p><p>Adobe, Illustrator and Photoshop are trademarks of Adobe. Excel is a trademark of Microsoft. This store is not connected with either company.</p></div>
+</div></footer>
+</body></html>

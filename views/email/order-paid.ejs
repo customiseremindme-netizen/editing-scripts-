@@ -1,0 +1,10 @@
+<%- include('_top') %>
+<h1 style="font-size:23px;line-height:1.25;margin:0 0 12px">Your files are ready, <%= order.name.split(' ')[0] %></h1>
+<p style="margin:0 0 8px">Thank you for your order. Open the order page to download everything. The link is private, so please keep it to yourself.</p>
+<%- include('_button', { href: `${baseUrl}/order/${order.token}`, text: 'Download my files' }) %>
+<table width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid #e4e4e0">
+<% for (const i of items) { %><tr><td style="padding:11px 0;border-bottom:1px solid #e4e4e0"><%= i.title %></td><td align="right" style="padding:11px 0;border-bottom:1px solid #e4e4e0;white-space:nowrap"><%= money(i.price) %></td></tr><% } %>
+<% if (order.discount) { %><tr><td style="padding:11px 0 0">Discount<%= order.coupon_code ? ` (${order.coupon_code})` : '' %></td><td align="right" style="padding:11px 0 0">−<%= money(order.discount) %></td></tr><% } %>
+<tr><td style="padding:11px 0"><strong>Total</strong></td><td align="right" style="padding:11px 0"><strong><%= money(order.total) %></strong></td></tr></table>
+<p style="margin:14px 0 0;font-size:14px;color:#555">Order <%= order.number %> · <%= date(order.paid_at) %><% if (order.invoice_number) { %> · <a href="<%= baseUrl %>/order/<%= order.token %>/invoice" style="color:#555">View invoice</a><% } %></p>
+<%- include('_bottom') %>

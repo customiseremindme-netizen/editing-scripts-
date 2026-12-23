@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Invoice Creator</title>
+<style>
+:root{--ink:#17181a;--mute:#666a70;--line:#dcdedf;--field:#f4f5f5;--go:#1f5eff;--paper:#fff;color-scheme:light}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;font:15px/1.45 "Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;color:var(--ink);background:#e9ebec}
+button,input,select,textarea{font:inherit;color:inherit}
+.bar{position:sticky;top:0;z-index:2;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 18px;background:var(--ink);color:#fff}
+.bar b{margin-right:auto;font-size:16px}
+.bar button,.bar select{min-height:38px;border:1px solid #55585d;background:#2a2c30;color:#fff;border-radius:7px;padding:0 13px;cursor:pointer;max-width:220px}
+.bar .main{background:var(--go);border-color:var(--go);font-weight:600}
+.wrap{display:grid;grid-template-columns:minmax(0,430px) minmax(0,1fr);gap:22px;padding:22px;max-width:1360px;margin:auto;align-items:start}
+.panel{background:#fff;border-radius:10px;padding:18px;margin-bottom:14px}
+.panel h2{font-size:15px;margin:0 0 12px}
+label{display:block;font-size:13px;color:var(--mute);margin-bottom:10px}
+label input,label select,label textarea{display:block;width:100%;margin-top:3px}
+input,select,textarea{border:1px solid var(--line);border-radius:7px;background:var(--field);padding:8px 10px;min-height:40px;color:var(--ink);font-size:15px}
+:focus-visible{outline:2px solid var(--go);outline-offset:1px}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+.item{border-top:1px solid var(--line);padding:12px 0 2px}
+.item .row{display:grid;grid-template-columns:1.1fr .8fr 1.2fr .9fr;gap:0 8px}
+.item .x{float:right;border:0;background:none;color:#b3261e;cursor:pointer;font-size:13px;padding:4px}
+.add{width:100%;min-height:42px;border:1px dashed #9aa0a6;border-radius:7px;background:none;cursor:pointer;margin-top:8px}
+.paper{position:relative;background:var(--paper);padding:44px 46px;min-height:1000px;box-shadow:0 1px 4px #0002;font-size:14px;overflow:hidden}
+.top{display:flex;justify-content:space-between;gap:24px;align-items:flex-start}
+.top img{max-width:170px;max-height:80px;display:block;margin-bottom:10px}
+.top h1{font-size:28px;margin:0 0 6px;text-align:right;font-weight:600}
+.pre{white-space:pre-line}.mute{color:var(--mute)}
+.meta{text-align:right}.meta div{white-space:nowrap}
+.to{margin:30px 0 24px;display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.to strong,.from strong{display:block;font-size:16px}
+table{width:100%;border-collapse:collapse}
+th{font-weight:600;text-align:right;border-bottom:2px solid var(--ink);padding:8px 6px;font-size:13px}
+td{text-align:right;border-bottom:1px solid var(--line);padding:9px 6px;vertical-align:top}
+th:first-child,td:first-child{text-align:left;padding-left:0}th:last-child,td:last-child{padding-right:0}
+.sum{margin:18px 0 0 auto;width:min(310px,100%)}
+.sum div{display:flex;justify-content:space-between;padding:5px 0}
+.sum .t{border-top:2px solid var(--ink);margin-top:6px;padding-top:10px;font-size:19px;font-weight:600}
+.words{margin:16px 0 26px}
+.foot{display:grid;grid-template-columns:1fr auto;gap:24px;align-items:end;margin-top:20px}
+.sign{text-align:center;border-top:1px solid var(--ink);padding-top:6px;min-width:170px}
+.wm{display:none}
+[data-demo] .wm{display:grid;place-content:center;position:absolute;inset:0;font-size:110px;font-weight:700;color:#17181a14;transform:rotate(-28deg);pointer-events:none;letter-spacing:8px}
+.note{font-size:13px;color:var(--mute);margin:0}
+@media(max-width:900px){.wrap{grid-template-columns:minmax(0,1fr);padding:12px}.paper{padding:24px 18px;min-height:0;overflow-x:auto}.bar b{width:100%}.top{flex-wrap:wrap}.top h1,.meta{text-align:left}}
+@media print{@page{size:A4;margin:12mm}body{background:#fff}.bar,.edit{display:none!important}.wrap{display:block;padding:0}.paper{box-shadow:none;padding:0;min-height:0}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}tr{break-inside:avoid}}
+</style>
+</head>
+<body>
+<div class="bar"><b>Invoice Creator</b><select id="saved" aria-label="Saved invoices"></select><button id="new">New</button><button id="save">Save</button><button id="backup">Back up</button><button id="restore">Restore</button><input id="file" type="file" accept=".json" hidden><button class="main" id="print">Print or save PDF</button></div>
+<div class="wrap">
+<div class="edit">
+  <section class="panel"><h2>Your business</h2>
+    <label>Business name<input data-k="bizName"></label><label>Address<textarea data-k="bizAddress" rows="2"></textarea></label>
+    <div class="g2"><label>GSTIN<input data-k="bizGstin"></label><label>State<input data-k="bizState" list="states"></label><label>Phone or email<input data-k="bizContact"></label><label>Logo<input type="file" id="logo" accept="image/*"></label></div></section>
+  <section class="panel"><h2>Bill to</h2>
+    <label>Customer<input data-k="toName"></label><label>Address<textarea data-k="toAddress" rows="2"></textarea></label>
+    <div class="g2"><label>GSTIN<input data-k="toGstin"></label><label>State<input data-k="toState" list="states"></label></div></section>
+  <section class="panel"><h2>Invoice</h2>
+    <div class="g2"><label>Title<select data-k="title"><option>Tax invoice</option><option>Invoice</option><option>Proforma invoice</option><option>Quotation</option></select></label><label>Number<input data-k="number"></label><label>Date<input type="date" data-k="date"></label><label>Due date<input type="date" data-k="due"></label></div>
+    <label>Rates<select data-k="inclusive"><option value="">GST is added to the rate</option><option value="1">Rate already includes GST</option></select></label></section>
+  <section class="panel"><h2>Items</h2><div id="items"></div><button class="add" id="add">Add an item</button></section>
+  <section class="panel"><h2>Payment and notes</h2><div class="g2"><label>Discount in ₹<input data-k="discount" inputmode="decimal"></label><label>Already paid in ₹<input data-k="paid" inputmode="decimal"></label></div>
+    <label>Bank or UPI details<textarea data-k="bank" rows="3"></textarea></label><label>Notes<textarea data-k="notes" rows="2"></textarea></label></section>
+  <p class="note">Everything stays in this browser. Use Back up to keep a copy or move to another computer.</p>
+</div>
+<div class="paper" id="paper"></div>
+</div>
+<datalist id="states"></datalist>
+<script>
+{
+const $ = (s) => document.querySelector(s);
+const KEY = document.documentElement.hasAttribute('data-demo') ? 'invoice-demo' : 'invoice-creator';
+$('#states').innerHTML = 'Andhra Pradesh,Arunachal Pradesh,Assam,Bihar,Chandigarh,Chhattisgarh,Delhi,Goa,Gujarat,Haryana,Himachal Pradesh,Jammu and Kashmir,Jharkhand,Karnataka,Kerala,Ladakh,Madhya Pradesh,Maharashtra,Manipur,Meghalaya,Mizoram,Nagaland,Odisha,Puducherry,Punjab,Rajasthan,Sikkim,Tamil Nadu,Telangana,Tripura,Uttar Pradesh,Uttarakhand,West Bengal'.split(',').map((s) => `<option value="${s}">`).join('');
+const local = (n = 0) => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const sample = () => ({
+  title: 'Tax invoice', number: 'INV-001', date: local(), due: local(15), inclusive: '', discount: '', paid: '', logo: '',
+  bizName: 'Your Business Name', bizAddress: '12 Market Road\nChennai 600001', bizGstin: '', bizState: 'Tamil Nadu', bizContact: 'hello@example.com',
+  toName: 'Customer Name', toAddress: 'Customer address', toGstin: '', toState: 'Tamil Nadu',
+  bank: 'Account name, number and IFSC, or your UPI ID', notes: 'Thank you for your business.',
+  items: [{ name: 'Logo design', hsn: '9983', qty: '1', rate: '8000', gst: '18' }, { name: 'Business card design', hsn: '9983', qty: '2', rate: '1500', gst: '18' }],
+});
+let store = { current: null, list: [] };
+try { store = JSON.parse(localStorage.getItem(KEY)) || store; } catch { /* first run */ }
+let inv = store.current || sample();
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const num = (v) => { const n = parseFloat(String(v ?? '').replace(/,/g, '')); return Number.isFinite(n) ? n : 0; };
+const r2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
+const rs = (n) => n.toLocaleString('en-IN', { style: 'currency', currency: 'INR' });
+const day = (d) => d ? new Date(d + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+
+const words = (amount) => {
+  const one = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
+  const ten = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
+  const small = (n) => n < 20 ? one[n] : n < 100 ? ten[Math.floor(n / 10)] + (n % 10 ? '-' + one[n % 10] : '') : one[Math.floor(n / 100)] + ' hundred' + (n % 100 ? ' and ' + small(n % 100) : '');
+  const big = (n) => { const out = []; for (const [v, w] of [[1e7, 'crore'], [1e5, 'lakh'], [1e3, 'thousand']]) if (n >= v) { const q = Math.floor(n / v); out.push((q > 999 ? big(q) : small(q)) + ' ' + w); n %= v; } if (n) out.push(small(n)); return out.join(' '); };
+  const rupees = Math.floor(amount), paise = Math.round((amount - rupees) * 100);
+  const s = `rupees ${rupees ? big(rupees) : 'zero'}${paise ? ` and ${small(paise)} paise` : ''} only`;
+  return s[0].toUpperCase() + s.slice(1);
+};
+
+function totals() {
+  const inc = Boolean(inv.inclusive);
+  const lines = inv.items.map((i) => { const gross = num(i.qty) * num(i.rate), g = num(i.gst); return { ...i, g, base: inc ? gross / (1 + g / 100) : gross }; });
+  const sub = lines.reduce((s, l) => s + l.base, 0), cut = Math.min(num(inv.discount), sub), keep = sub ? (sub - cut) / sub : 1;
+  const rates = {};
+  for (const l of lines) if (l.g) rates[l.g] = (rates[l.g] || 0) + l.base * keep * l.g / 100;
+  const same = !inv.toState || !inv.bizState || inv.toState.trim().toLowerCase() === inv.bizState.trim().toLowerCase();
+  const tax = [];
+  for (const g of Object.keys(rates).sort((a, b) => a - b)) {
+    if (same) { const h = r2(rates[g] / 2); tax.push([`CGST ${g / 2}%`, h], [`SGST ${g / 2}%`, h]); } else tax.push([`IGST ${g}%`, r2(rates[g])]);
+  }
+  const exact = r2(r2(sub) - r2(cut) + tax.reduce((s, t) => s + t[1], 0)), total = Math.round(exact);
+  return { lines, sub: r2(sub), cut: r2(cut), tax, round: r2(total - exact), total, due: r2(total - num(inv.paid)) };
+}
+
+function paper() {
+  const t = totals(), gst = t.lines.some((l) => l.g);
+  $('#paper').innerHTML = `<div class="wm">DEMO</div><div class="top"><div class="from">${inv.logo ? `<img src="${esc(inv.logo)}" alt="">` : ''}<strong>${esc(inv.bizName)}</strong><div class="pre">${esc(inv.bizAddress)}</div>${inv.bizGstin ? `<div>GSTIN ${esc(inv.bizGstin)}</div>` : ''}<div class="mute">${esc(inv.bizContact)}</div></div>
+  <div class="meta"><h1>${esc(inv.title)}</h1><div>No. <b>${esc(inv.number)}</b></div><div>Date ${day(inv.date)}</div>${inv.due ? `<div>Due ${day(inv.due)}</div>` : ''}</div></div>
+  <div class="to"><div><span class="mute">Bill to</span><strong>${esc(inv.toName)}</strong><div class="pre">${esc(inv.toAddress)}</div>${inv.toGstin ? `<div>GSTIN ${esc(inv.toGstin)}</div>` : ''}</div>${inv.toState ? `<div><span class="mute">Place of supply</span><div>${esc(inv.toState)}</div></div>` : ''}</div>
+  <table><thead><tr><th>Item</th><th>HSN/SAC</th><th>Qty</th><th>Rate</th>${gst ? '<th>GST</th>' : ''}<th>Amount</th></tr></thead><tbody>${t.lines.map((l) => `<tr><td>${esc(l.name)}</td><td>${esc(l.hsn)}</td><td>${esc(l.qty)}</td><td>${rs(num(l.qty) ? l.base / num(l.qty) : 0)}</td>${gst ? `<td>${l.g}%</td>` : ''}<td>${rs(l.base)}</td></tr>`).join('')}</tbody></table>
+  <div class="sum"><div><span>Subtotal</span><span>${rs(t.sub)}</span></div>${t.cut ? `<div><span>Discount</span><span>−${rs(t.cut)}</span></div>` : ''}${t.tax.map(([n, v]) => `<div><span>${n}</span><span>${rs(v)}</span></div>`).join('')}${t.round ? `<div><span>Rounding</span><span>${rs(t.round)}</span></div>` : ''}<div class="t"><span>Total</span><span>${rs(t.total)}</span></div>${num(inv.paid) ? `<div><span>Paid</span><span>${rs(num(inv.paid))}</span></div><div><b>Balance due</b><b>${rs(t.due)}</b></div>` : ''}</div>
+  <p class="words">${words(t.total)}</p>
+  <div class="foot"><div>${inv.bank ? `<b>Pay to</b><div class="pre">${esc(inv.bank)}</div>` : ''}${inv.notes ? `<p class="mute pre">${esc(inv.notes)}</p>` : ''}</div><div class="sign">For ${esc(inv.bizName)}</div></div>`;
+}
+const persist = () => { store.current = inv; try { localStorage.setItem(KEY, JSON.stringify(store)); } catch { alert('This browser is out of space. Use a smaller logo, or back up and delete old invoices.'); } };
+const refresh = () => { paper(); persist(); };
+
+function form() {
+  for (const el of document.querySelectorAll('[data-k]')) el.value = inv[el.dataset.k] ?? '';
+  $('#items').innerHTML = inv.items.map((i, n) => `<div class="item" data-n="${n}">${inv.items.length > 1 ? '<button class="x" type="button">Remove</button>' : ''}<label>Item ${n + 1}<input data-f="name" value="${esc(i.name)}"></label><div class="row"><label>HSN/SAC<input data-f="hsn" value="${esc(i.hsn)}"></label><label>Qty<input data-f="qty" inputmode="decimal" value="${esc(i.qty)}"></label><label>Rate ₹<input data-f="rate" inputmode="decimal" value="${esc(i.rate)}"></label><label>GST %<input data-f="gst" inputmode="decimal" value="${esc(i.gst)}"></label></div></div>`).join('');
+  $('#saved').innerHTML = `<option value="">Saved invoices (${store.list.length})</option>` + store.list.map((s, n) => `<option value="${n}">${esc(s.number)}, ${esc(s.toName)}</option>`).join('');
+}
+document.addEventListener('input', (e) => {
+  const { k, f } = e.target.dataset;
+  if (k) inv[k] = e.target.value; else if (f) inv.items[e.target.closest('.item').dataset.n][f] = e.target.value; else return;
+  refresh();
+});
+$('#items').addEventListener('click', (e) => { if (e.target.className === 'x') { inv.items.splice(e.target.parentElement.dataset.n, 1); form(); refresh(); } });
+$('#add').onclick = () => { inv.items.push({ name: '', hsn: '', qty: '1', rate: '', gst: inv.items.at(-1)?.gst || '18' }); form(); refresh(); $('#items .item:last-child input').focus(); };
+$('#logo').onchange = (e) => {
+  const file = e.target.files[0]; if (!file) return;
+  const img = new Image();
+  img.onload = () => { const s = Math.min(1, 480 / img.width), c = document.createElement('canvas'); c.width = img.width * s; c.height = img.height * s; c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); inv.logo = c.toDataURL('image/png'); URL.revokeObjectURL(img.src); refresh(); };
+  img.onerror = () => alert('That file is not an image this browser can open.');
+  img.src = URL.createObjectURL(file);
+};
+$('#save').onclick = () => {
+  const copy = structuredClone(inv), at = store.list.findIndex((s) => s.number === inv.number);
+  if (at >= 0) { if (!confirm(`Replace the saved invoice ${inv.number}?`)) return; store.list[at] = copy; } else store.list.unshift(copy);
+  persist(); form();
+};
+$('#saved').onchange = (e) => { if (e.target.value === '') return; inv = structuredClone(store.list[e.target.value]); form(); refresh(); };
+$('#new').onclick = () => {
+  const next = (n) => String(n).replace(/(\d+)(?!.*\d)/, (d) => String(Number(d) + 1).padStart(d.length, '0'));
+  let number = next(inv.number); while (store.list.some((s) => s.number === number) && next(number) !== number) number = next(number);
+  inv = { ...structuredClone(inv), number, date: local(), due: local(15), toName: '', toAddress: '', toGstin: '', toState: inv.bizState, discount: '', paid: '', items: [{ name: '', hsn: '', qty: '1', rate: '', gst: '18' }] };
+  form(); refresh();
+};
+$('#backup').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(store)], { type: 'application/json' })); a.download = `invoices-${local()}.json`; a.click(); URL.revokeObjectURL(a.href); };
+$('#restore').onclick = () => $('#file').click();
+$('#file').onchange = async (e) => { try { const s = JSON.parse(await e.target.files[0].text()); if (!Array.isArray(s.list)) throw 0; store = s; inv = s.current || s.list[0] || sample(); form(); refresh(); } catch { alert('That is not an Invoice Creator backup.'); } e.target.value = ''; };
+$('#print').onclick = () => { const old = document.title; document.title = `${inv.title} ${inv.number}`; print(); document.title = old; };
+form(); paper();
+}
+</script>
+</body>
+</html>

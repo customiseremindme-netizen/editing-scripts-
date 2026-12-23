@@ -1,0 +1,35 @@
+<div class="head"><div><a class="back" href="/admin/products">Products</a><h1><%= p.id ? p.title : 'Add a product' %></h1></div><% if (p.id) { %><div class="actions"><a class="btn" href="<%= p.status === 'published' ? `/product/${p.slug}` : `/admin/products/${p.id}/preview` %>" target="_blank"><%= p.status === 'published' ? 'View in store' : 'Preview' %></a></div><% } %></div>
+<% if (error) { %><p class="notice error" role="alert"><%= error %></p><% } %>
+<form method="post" action="/admin/products/<%= p.id || 'new' %>" enctype="multipart/form-data" class="split" id="product-form"><div>
+  <section class="card form"><h2>Details</h2>
+    <label>Name<input name="title" value="<%= p.title %>" required maxlength="140"></label>
+    <label>One-line summary<input name="subtitle" value="<%= p.subtitle %>" maxlength="240"><small>Shown on product cards. Say what job it does.</small></label>
+    <label>Description<textarea name="description" rows="12"><%= p.description %></textarea><small>Use ## for headings, - for lists and **bold**.</small></label>
+    <div class="cols"><label>What is included<textarea name="included" rows="5"><%= p.included %></textarea><small>One per line</small></label><label>What the buyer needs<textarea name="requirements" rows="5"><%= p.requirements %></textarea><small>One per line, such as "Illustrator CC 2020 or later"</small></label></div>
+  </section>
+  <section class="card form" id="files"><h2>Download files</h2><p class="muted">Buyers get these after paying. They are kept private and never have a public address.</p>
+    <% if (files.length) { %><ul class="filelist"><% for (const f of files) { %><li><span><a href="/admin/files/<%= f.id %>/download"><%= f.original_name %></a><small class="muted"><%= fileSize(f.size) %>, added <%= date(f.created_at) %></small></span><button class="btn small" form="file-<%= f.id %>" data-confirm="Remove <%= f.original_name %>? Past buyers will no longer be able to download it.">Remove</button></li><% } %></ul><% } %>
+    <label class="drop">Add files<input type="file" name="files" multiple><small>Any type, up to <%= config.maxUploadMb %> MB each. To send an update, add the new file, change the version, then remove the old file.</small></label>
+    <div class="cols"><label>Version<input name="version" value="<%= p.version %>" maxlength="20"></label></div>
+    <label>What changed in this version<textarea name="changelog" rows="3"><%= p.changelog %></textarea><small>One per line. Buyers see this on their order page.</small></label>
+  </section>
+  <section class="card form" id="images"><h2>Pictures</h2>
+    <% if (images.length) { %><ul class="imgs"><% images.forEach((im, i) => { %><li><img src="/media/<%= im.filename %>-s.webp" alt=""><div><% if (i) { %><button class="btn small" form="first-<%= im.id %>">Make cover</button><% } else { %><span class="pill">Cover</span><% } %><button class="btn small" form="img-<%= im.id %>" data-confirm="Remove this picture?">Remove</button></div></li><% }) %></ul><% } %>
+    <label class="drop">Add pictures<input type="file" name="images" multiple accept="image/jpeg,image/png,image/webp,image/avif"><small>Best at 1600 × 1200 pixels. We resize and compress them for you.</small></label>
+    <div class="cols"><label>Video link<input name="video_url" value="<%= p.video_url %>" placeholder="YouTube or Vimeo, optional"></label><label>Live demo link<input name="demo_url" value="<%= p.demo_url %>" placeholder="Optional"></label></div>
+  </section>
+  <section class="card form"><h2>Search engines</h2><label>Page address<input name="slug" value="<%= p.slug %>" placeholder="Made from the name if you leave it empty"></label><label>Search title<input name="seo_title" value="<%= p.seo_title %>" maxlength="120" placeholder="Uses the name if you leave it empty"></label><label>Search description<textarea name="seo_description" rows="2" maxlength="300"><%= p.seo_description %></textarea></label></section>
+</div><div class="sticky">
+  <section class="card form"><h2>Publish</h2>
+    <label>Status<select name="status"><% for (const [k, l] of [['draft', 'Draft, hidden'], ['published', 'Published, on sale'], ['archived', 'Archived, off sale']]) { %><option value="<%= k %>"<%= p.status === k ? ' selected' : '' %>><%= l %></option><% } %></select></label>
+    <div class="cols"><label>Price in ₹<input name="price" inputmode="decimal" value="<%= priceText %>" placeholder="0 = free" required></label><label>Was price in ₹<input name="compare_price" inputmode="decimal" value="<%= compareText %>" placeholder="Optional"></label></div>
+    <label>Category<select name="category_id"><option value="">None</option><% for (const c of categories) { %><option value="<%= c.id %>"<%= p.category_id === c.id ? ' selected' : '' %>><%= c.name %></option><% } %></select></label>
+    <label>Works with<input name="works_with" value="<%= p.works_with %>" placeholder="Illustrator CC 2020+"></label>
+    <label class="check"><input type="checkbox" name="featured" value="1"<%= p.featured ? ' checked' : '' %>><span>Feature on the home page</span></label>
+    <button class="btn primary wide">Save product</button>
+    <% if (p.id) { %><button class="btn danger wide" form="delete" data-confirm="Delete &quot;<%= p.title %>&quot;? If it has orders it will be archived instead.">Delete</button><% } %>
+  </section>
+</div></form>
+<% if (p.id) { %><form id="delete" method="post" action="/admin/products/<%= p.id %>/delete"></form><% } %>
+<% for (const f of files) { %><form id="file-<%= f.id %>" method="post" action="/admin/files/<%= f.id %>/delete"></form><% } %>
+<% for (const im of images) { %><form id="img-<%= im.id %>" method="post" action="/admin/images/<%= im.id %>/delete"></form><form id="first-<%= im.id %>" method="post" action="/admin/images/<%= im.id %>/first"></form><% } %>
