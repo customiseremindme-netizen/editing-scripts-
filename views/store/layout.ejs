@@ -3,6 +3,9 @@ const wa = store.whatsapp.replace(/\D/g, '');
 const pageTitle = title ? `${title} | ${store.store_name}` : `${store.store_name}: ${store.tagline}`;
 const desc = locals.description || store.tagline;
 const quiet = /^\/(buy|cart|checkout|pay|order)\b/.test(path);
+// The button at the top sells the pack on this page once the page's own button is out of sight, and names the main pack everywhere else.
+const own = locals.p?.kind === 'pack' ? p : null, follows = own || path === '/';
+const lead = quiet || locals.preview || path === '/packs' ? null : own || headline;
 const here = (p) => (path === p || path.startsWith(`${p}/`) ? ' aria-current="page"' : '');
 %><!doctype html>
 <html lang="en" style="<%= themeCss(store.theme) %>">
@@ -31,7 +34,7 @@ const here = (p) => (path === p || path.startsWith(`${p}/`) ? ' aria-current="pa
     <hr class="only"><a class="only small" href="<%= user ? '/account' : '/login' %>"><%= user ? 'Your account' : 'Sign in' %></a><a class="only small" href="/find-order">Find my order</a><a class="only small" href="/contact">Contact</a>
   </nav>
   <div class="acts">
-    <% if (headline && !quiet && path !== pageOf(headline)) { %><a class="btn sm<%= path === '/' ? ' later' : '' %>" href="/buy/<%= headline.slug %>" data-pick="href">Get the pack <b data-pick="price"><%= headline.price ? money(headline.price) : 'Free' %></b></a><% } %>
+    <% if (lead) { %><a class="btn sm<%= follows ? ' later' : '' %>" href="/buy/<%= lead.slug %>" data-pick="href"><span>Get <%= follows ? 'the pack' : named(lead.title) %></span> <b data-pick="price"><%= lead.price ? money(lead.price) : 'Free' %></b></a><% } %>
     <a class="ib" href="<%= user ? '/account' : '/login' %>" aria-label="<%= user ? 'Your account' : 'Sign in' %>"><%- include('../partials/icon', { name: 'user', size: 23 }) %></a>
     <% if (cartCount) { %><a class="ib" href="/cart" aria-label="Cart, <%= plural(cartCount, 'item') %>"><%- include('../partials/icon', { name: 'cart', size: 24 }) %><em><%= cartCount %></em></a><% } %>
     <button class="ib" id="menu" aria-label="Menu" aria-expanded="false" aria-controls="nav"><%- include('../partials/icon', { name: 'menu', size: 25 }) %><%- include('../partials/icon', { name: 'close', size: 25 }) %></button>

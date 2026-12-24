@@ -70,14 +70,14 @@ strong,b{font-weight:700}
 .logo{display:inline-flex;align-items:center;gap:11px;font-weight:800;font-stretch:86%;font-size:27px;letter-spacing:-.02em;text-decoration:none;line-height:1}
 .logo svg{width:30px;height:30px}
 .nav{display:flex;gap:28px;margin-right:auto;font-weight:600;font-size:18px}
-.nav a{text-decoration:none;padding:8px 0;background:linear-gradient(var(--hot),var(--hot)) 0 calc(100% - 4px)/0 3px no-repeat;transition:background-size .4s var(--ease)}
+.nav a{text-decoration:none;white-space:nowrap;padding:8px 0;background:linear-gradient(var(--hot),var(--hot)) 0 calc(100% - 4px)/0 3px no-repeat;transition:background-size .4s var(--ease)}
 .nav a:hover,.nav a[aria-current]{background-size:100% 3px}
 .nav .only{display:none}
-.acts{display:flex;align-items:center;gap:6px}
+.acts{display:flex;align-items:center;gap:6px;min-width:0}
 .ib{position:relative;display:grid;place-items:center;width:44px;height:44px;border:0;border-radius:12px;background:none;color:inherit}
 .ib:hover{background:var(--line)}
 .ib em{position:absolute;top:2px;right:1px;min-width:19px;padding:0 5px;border-radius:9px;background:var(--hot);color:var(--hot-ink);font:700 14px/19px Anek,sans-serif;text-align:center}
-.acts .btn{margin-right:10px}
+.acts .btn{min-width:0;margin-right:10px;white-space:nowrap}.acts .btn span{overflow:hidden;text-overflow:ellipsis;padding-block:3px}.acts .ib{flex:none}
 .later{visibility:hidden;opacity:0;translate:0 -8px;transition:opacity .3s,translate .4s var(--ease),visibility .3s}.later.show{visibility:visible;opacity:1;translate:none}
 #menu{display:none}
 .flash{padding-top:18px;animation:up .5s var(--ease) both}

@@ -187,6 +187,21 @@ test('only one pack leads the store', async () => {
   assert.match((await new Browser().get('/contact')).text, new RegExp(`href="/buy/${second.slug}"`));
 });
 
+test('the button at the top of a page sells the pack it is about', async () => {
+  const t = makeProduct();
+  const main = makePack([t], { title: 'Main Pack', price: 149900 }), small = makePack([t], { title: 'Small Pack', price: 49900 });
+  await saveItem(`packs/${main.id}`, packForm(main, [t], { featured: '1' }));
+  const top = async (url) => /<div class="acts">.*?<\/div>/s.exec((await new Browser().get(url)).text)[0];
+  main.slug = row(main.id).slug;
+  for (const [p, price] of [[main, '₹1,499'], [small, '₹499']]) {
+    const bar = await top(`/pack/${p.slug}`);
+    assert.deepEqual(bar.match(/\/buy\/[^"]+/g), [`/buy/${p.slug}`], 'on a pack page it buys that pack');
+    assert.ok(bar.includes(price) && bar.includes('later'), 'with its price, once the first button is out of sight');
+  }
+  for (const url of ['/tools', `/tool/${t.slug}`, '/contact']) assert.match(await top(url), new RegExp(`/buy/${main.slug}".*Get the Main Pack.*₹1,499`, 's'), 'elsewhere it names the pack');
+  assert.doesNotMatch(await top('/packs'), /\/buy\//, 'the list of packs has a button for each');
+});
+
 test('the editor keeps your work and points at the mistake', async () => {
   const count = () => db.get('SELECT COUNT(*) AS n FROM products').n;
   const before = count();
