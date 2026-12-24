@@ -1,0 +1,34 @@
+<%
+const groups = new Map();
+for (const t of choices) groups.set(t.category_name || 'Other tools', [...(groups.get(t.category_name || 'Other tools') || []), t]);
+%><%- include('_editor-head') %>
+<form method="post" action="/admin/packs/<%= p.id || 'new' %>" enctype="multipart/form-data" class="split" id="editor"><div>
+  <section class="card form"><h2>Name</h2>
+    <label>Pack name<input name="title" value="<%= p.title %>" required maxlength="140" placeholder="Design Pack"></label>
+    <label>One line about it<input name="subtitle" value="<%= p.subtitle %>" maxlength="240"><small>Who it is for and what it saves them. Shown wherever the pack appears.</small></label>
+  </section>
+  <section class="card" id="inside"><div class="head"><h2>What is inside</h2><b id="count"><%= chosen.length ? plural(chosen.length, 'tool') : '' %></b></div>
+    <% if (!choices.length) { %><p class="muted">You have no tools yet. <a href="/admin/tools/new">Add your first tool</a>, then come back and put it in this pack.</p><% } else { %>
+    <div class="choose"><% for (const [name, tools] of groups) { %><div><h3><%= name %></h3><% for (const t of tools) { %><label class="choice <%= tone(t) %>"><input type="checkbox" name="tools" value="<%= t.id %>"<%= chosen.includes(t.id) ? ' checked' : '' %>><%= t.title %><% if (t.status !== 'published') { %><small>Draft, left out until it is live</small><% } %></label><% } %></div><% } %></div><% } %>
+  </section>
+  <section class="card form"><h2>About the pack</h2>
+    <label>Description<textarea name="description" rows="7"><%= p.description %></textarea><small>Use ## for headings, - for lists and **bold**. The tools are listed for you, so there is no need to repeat them.</small></label>
+    <div class="cols"><label>Also included<textarea name="included" rows="4"><%= p.included %></textarea><small>One per line, such as "Setup guide"</small></label><label>What the buyer needs<textarea name="requirements" rows="4"><%= p.requirements %></textarea><small>One per line, such as "Excel 2016 or later"</small></label></div>
+    <label>Video link<input name="video_url" value="<%= p.video_url %>" placeholder="YouTube or Vimeo, optional"></label>
+  </section>
+  <section class="card form" id="images"><h2>Pictures</h2><p class="muted">Optional. The store already draws the pack as a stack of boxes.</p><%- include('_images') %></section>
+  <section class="card form" id="files"><h2>Extra files</h2><p class="muted">Optional. For things that belong to the pack itself, such as a guide or a bonus. Each tool brings its own files.</p><%- include('_files') %></section>
+  <%- include('_search') %>
+</div><div class="sticky">
+  <section class="card form">
+    <div class="pile build" id="pile"><p class="none">Tick tools to fill the pack</p><div class="wrap"><% choices.forEach((t, i) => { %><span class="<%= tone(t) %><%= t.status === 'published' ? '' : ' dim' %><%= chosen.includes(t.id) ? '' : ' off' %>" data-id="<%= t.id %>" style="--o:<%= nudge(i) %>"><%= t.title %></span><% }) %></div></div>
+    <div class="cols keep"><label>Price in ₹<input name="price" inputmode="decimal" value="<%= priceText %>" placeholder="999" required></label><label>Was, in ₹<input name="compare_price" inputmode="decimal" value="<%= compareText %>" placeholder="Optional"></label></div>
+    <%- include('_publish') %>
+    <label class="check"><input type="checkbox" name="featured" value="1"<%= p.featured ? ' checked' : '' %>><span>Main pack<small>Shown first on the home page and in the button at the top of every page.</small></span></label>
+    <label class="check"><input type="checkbox" name="share_new" value="1"<%= p.share_new ? ' checked' : '' %>><span>Give new tools to earlier buyers<small>When you add a tool later, everyone who already bought this pack gets it too.</small></span></label>
+    <button class="btn primary wide">Save pack</button>
+  </section>
+  <% if (p.id && p.status === 'published') { %><section class="card"><h2>Buy link</h2><p class="muted">Opens the checkout for this pack.</p><%- include('_link', { link: `${config.baseUrl}/buy/${p.slug}` }) %></section><% } %>
+  <% if (p.id) { %><button class="btn danger wide" form="delete" data-yes="Delete pack" data-confirm="Delete <%= p.title %>? If anyone has ordered it, it is archived instead and buyers keep their downloads.">Delete pack</button><% } %>
+</div><div class="savebar" id="savebar" role="status"><i></i><span></span><button class="btn small primary">Save pack</button></div></form>
+<%- include('_forms') %>

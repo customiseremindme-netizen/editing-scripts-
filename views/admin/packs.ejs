@@ -1,0 +1,12 @@
+<div class="head"><div><h1>Packs</h1><p class="muted">Buyers pay once for a pack and get every tool in it.</p></div><a class="btn primary" href="/admin/packs/new"><%- include('../partials/icon', { name: 'plus', size: 17 }) %>Add a pack</a></div>
+<%- include('_samples') %><%- include('_filter') %>
+<% if (!items.length) { %><div class="card empty"><h2>No packs here</h2><p class="muted"><%= status || q ? 'Try another tab or search.' : 'Add your tools first, then put them together in a pack with one price.' %></p><a class="btn primary" href="/admin/packs/new">Add a pack</a></div><% } else { %>
+<div class="packs"><% for (const p of items) { const live = p.tools.filter((t) => t.status === 'published'); %><article class="pack">
+  <a class="pile" href="/admin/packs/<%= p.id %>" tabindex="-1" aria-hidden="true" style="--n:<%= Math.min(p.tools.length, 12) %>"><% p.tools.slice(0, 12).forEach((t, i) => { %><span class="<%= tone(t) %><%= t.status === 'published' ? '' : ' dim' %>" style="--o:<%= nudge(i) %>"><%= t.title %></span><% }) %></a>
+  <div class="about">
+    <div class="row-between"><h2><a href="/admin/packs/<%= p.id %>"><%= p.title %></a></h2><span class="cost"><%= p.price ? money(p.price) : 'Free' %><% if (p.compare_price) { %><s><%= money(p.compare_price) %></s><% } %></span></div>
+    <div class="actions"><%- include('_live', { status: p.status }) %><% if (p.featured && p.status === 'published') { %><span class="pill s-main">Main pack</span><% } %><% if (live.length < p.tools.length) { %><span class="pill"><%= p.tools.length - live.length %> not live</span><% } %></div>
+    <dl class="nums"><div><dt>Tools</dt><dd><%= live.length %></dd></div><div><dt>Buyers</dt><dd><%= p.buyers %></dd></div><div><dt>Earned</dt><dd><%= money(p.revenue) %></dd></div></dl>
+    <div class="actions"><a class="btn small" href="/admin/packs/<%= p.id %>">Edit</a><% if (p.status === 'published') { %><button class="btn small" data-copy="<%= config.baseUrl %>/buy/<%= p.slug %>"><%- include('../partials/icon', { name: 'copy', size: 17 }) %><span>Copy buy link</span></button><% } %></div>
+  </div>
+</article><% } %></div><% } %>

@@ -1,0 +1,2 @@
+<div class="seg wide" role="radiogroup" aria-label="Status"><% for (const [k, l] of [['draft', 'Draft'], ['published', 'Live'], ['archived', 'Archived']]) { if (k === 'archived' && !p.id) continue; %><label><input type="radio" name="status" value="<%= k %>"<%= p.status === k ? ' checked' : '' %>><span><%= l %></span></label><% } %></div>
+<p class="hint" style="margin:8px 0 18px"><%= p.id ? 'Drafts are hidden. Archived is off sale, and past buyers keep their downloads.' : 'Drafts are hidden from the store.' %></p>

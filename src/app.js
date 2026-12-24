@@ -104,6 +104,7 @@ export function createApp() {
     const message = err.name === 'MulterError' && err.code === 'LIMIT_FILE_SIZE' ? `That file is too large. The limit is ${config.maxUploadMb} MB.`
       : err.expose || status < 500 ? err.message : 'Something went wrong on our side. Please try again.';
     if (res.headersSent) return res.destroy();
+    if (req.get('x-save')) return res.status(status).json({ error: message }); // the admin editor, see saveItem
     // A failed form goes back to where it was sent from, with the reason shown.
     const back = req.get('referer');
     if (req.method === 'POST' && res.flash && back && status !== 429) {

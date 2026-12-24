@@ -57,7 +57,7 @@ const sendCsv = (res, name, rows) => res.type('text/csv').attachment(`${name}-${
 r.get('/', (req, res) => {
   const days = [7, 30, 90].includes(Number(req.query.days)) ? Number(req.query.days) : 30;
   res.page('admin/overview', {
-    title: 'Overview', report: overview(days),
+    title: 'Overview', report: overview(days), main: catalog.headline(),
     recent: db.all("SELECT * FROM orders WHERE status IN ('paid','review','refunded') ORDER BY id DESC LIMIT 8"),
     checks: [
       { ok: razorpayReady() || (settings().upi_enabled === '1' && settings().upi_id), text: 'Take payments', hint: 'Add Razorpay keys or turn on direct UPI.', href: '/admin/settings#payments' },
@@ -112,7 +112,7 @@ r.get('/orders.csv', (req, res) => {
 
 r.get('/orders/new', (req, res) => res.page('admin/order-new', {
   title: 'Add an order', states: [...STATES, OUTSIDE_INDIA],
-  products: db.all("SELECT id, title, price, kind FROM products WHERE status = 'published' ORDER BY kind, title"),
+  products: db.all("SELECT id, title, price, kind, sell_alone FROM products WHERE status = 'published' ORDER BY kind, price DESC, title"),
 }));
 r.post('/orders/new', (req, res) => {
   const products = catalog.purchasable(ids(req.body.products), { any: true });
@@ -214,29 +214,35 @@ const editForm = (res, p, extra = {}) => res.page(`admin/${p.kind}`, {
   priceText: p.id ? String(p.price / 100) : '', compareText: p.compare_price ? String(p.compare_price / 100) : '', error: '', ...extra,
 });
 
-/** Checks the form and turns it into a database row. */
+/** Checks the form and turns it into a database row. Errors name their field, so the editor can jump to it. */
 function readForm(kind, b, existing) {
   const pack = kind === 'pack';
+  const wrong = (field, message) => { throw Object.assign(new UserError(message), { field }); };
+  const read = (field, fn) => { try { return fn(b[field]); } catch (err) { throw Object.assign(err, { field }); } };
   const title = oneLine(b.title, 140);
-  if (title.length < 3) throw new UserError(`Give the ${kind} a name.`);
+  if (title.length < 3) wrong('title', `Give the ${kind} a name.`);
   const priced = pack || b.sell_alone;
-  const price = priced ? u.parseRupees(b.price) : 0;
-  if (price > 0 && price < 100) throw new UserError('The lowest price a gateway accepts is ₹1. Use 0 to give it away.');
-  const compare = priced ? u.parseRupees(b.compare_price, { optional: true }) : null;
-  if (compare !== null && compare <= price) throw new UserError('The "was" price must be higher than the price, or left empty.');
+  if (priced && !String(b.price ?? '').trim()) wrong('price', 'Enter a price, or 0 to give it away.');
+  const price = priced ? read('price', (v) => u.parseRupees(v)) : 0;
+  if (price > 0 && price < 100) wrong('price', 'The lowest price a gateway accepts is ₹1. Use 0 to give it away.');
+  const compare = priced ? read('compare_price', (v) => u.parseRupees(v, { optional: true })) : null;
+  if (compare !== null && compare <= price) wrong('compare_price', 'The "was" price must be higher than the price, or left empty.');
   const row = {
     kind, title, subtitle: oneLine(b.subtitle, 240), slug: catalog.uniqueSlug('products', b.slug || title, existing.id), description: clean(b.description, 40_000),
-    included: clean(b.included, 4000), requirements: clean(b.requirements, 4000), price, compare_price: compare, video_url: u.url(b.video_url, 'Video link'),
+    included: clean(b.included, 4000), requirements: clean(b.requirements, 4000), price, compare_price: compare, video_url: read('video_url', (v) => u.url(v, 'Video link')),
     seo_title: oneLine(b.seo_title, 120), seo_description: oneLine(b.seo_description, 300), updated_at: now(),
     ...(pack
       ? { featured: on(b.featured), share_new: on(b.share_new), sell_alone: 1 }
-      : { category_id: Number(b.category_id) || null, works_with: oneLine(b.works_with, 120), version: oneLine(b.version, 20) || '1.0', changelog: clean(b.changelog, 6000), sell_alone: on(b.sell_alone), demo_url: u.url(b.demo_url, 'Demo link') }),
+      : { category_id: Number(b.category_id) || null, works_with: oneLine(b.works_with, 120), version: oneLine(b.version, 20) || '1.0', changelog: clean(b.changelog, 6000), sell_alone: on(b.sell_alone), demo_url: read('demo_url', (v) => u.url(v, 'Demo link')) }),
   };
-  if (row.video_url && !u.videoEmbed(row.video_url)) throw new UserError('The video link must be from YouTube or Vimeo.');
+  if (row.video_url && !u.videoEmbed(row.video_url)) wrong('video_url', 'The video link must be from YouTube or Vimeo.');
   return row;
 }
 
 async function saveItem(kind, req, res) {
+  // The editor saves in the background and asks for JSON, which keeps chosen files on screen when something is wrong.
+  const quiet = Boolean(req.get('x-save'));
+  const leave = (to) => (quiet ? res.json({ to }) : res.redirect(303, to));
   const uploads = [...(req.files?.images || []), ...(req.files?.files || [])];
   const isNew = req.params.id === 'new';
   const existing = isNew ? { ...blank, kind } : find('products', req.params.id);
@@ -262,13 +268,15 @@ async function saveItem(kind, req, res) {
     } catch (err) {
       if (!err.expose) throw err;
       res.flash('error', [err.message, packNews()].filter(Boolean).join(' '));
-      return res.redirect(303, back);
+      return leave(back);
     }
     const stuck = kind === 'tool' && wanted === 'published' && !row.sell_alone && !catalog.packsByTool().has(id);
-    done(res, back, [wanted === 'published' ? 'Saved and live in the store.' : 'Saved.', stuck && 'No one can buy it yet: put it in a pack that is live, or sell it on its own.', packNews()].filter(Boolean).join(' '));
+    res.flash('ok', [wanted === 'published' ? 'Saved and live in the store.' : 'Saved.', stuck && 'No one can buy it yet: put it in a pack that is live, or sell it on its own.', packNews()].filter(Boolean).join(' '));
+    leave(back);
   } catch (err) {
     if (!err.expose) throw err;
     res.status(400);
+    if (quiet) return res.json({ error: err.message, field: err.field });
     const typed = { ...existing, ...b, id: existing.id, kind, category_id: Number(b.category_id) || null };
     for (const key of ['featured', 'share_new', 'sell_alone']) typed[key] = on(b[key]);
     editForm(res, typed, { error: err.message, chosen: picked, priceText: b.price, compareText: b.compare_price });

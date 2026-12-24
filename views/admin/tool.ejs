@@ -1,0 +1,30 @@
+<%- include('_editor-head') %>
+<form method="post" action="/admin/tools/<%= p.id || 'new' %>" enctype="multipart/form-data" class="split" id="editor"><div>
+  <section class="card form"><h2>Name</h2>
+    <label>Tool name<input name="title" value="<%= p.title %>" required maxlength="140"></label>
+    <label>One line about it<input name="subtitle" value="<%= p.subtitle %>" maxlength="240"><small>Say what job it does. Shown wherever the tool appears.</small></label>
+    <div class="cols"><label>Category<select name="category_id"><option value="">None</option><% for (const c of categories) { %><option value="<%= c.id %>"<%= p.category_id === c.id ? ' selected' : '' %>><%= c.name %></option><% } %></select><small>Sets its colour in the store.</small></label><label>Works with<input name="works_with" value="<%= p.works_with %>" placeholder="Illustrator CC 2020 or later"></label></div>
+  </section>
+  <section class="card form" id="files"><h2>Files buyers get</h2><p class="muted">Kept private. Only people who bought it can download them.</p>
+    <%- include('_files') %>
+    <div class="cols" style="margin-top:18px"><label>Version<input name="version" value="<%= p.version %>" maxlength="20"></label></div>
+    <label>What is new in this version<textarea name="changelog" rows="3"><%= p.changelog %></textarea><small>One per line. Buyers see this next to their download. To send an update, add the new file, change the version and remove the old file.</small></label>
+  </section>
+  <section class="card form" id="images"><h2>Pictures</h2><%- include('_images') %></section>
+  <section class="card form"><h2>How it works</h2>
+    <label>Description<textarea name="description" rows="9"><%= p.description %></textarea><small>Use ## for headings, - for lists and **bold**.</small></label>
+    <div class="cols"><label>What is included<textarea name="included" rows="4"><%= p.included %></textarea><small>One per line</small></label><label>What the buyer needs<textarea name="requirements" rows="4"><%= p.requirements %></textarea><small>One per line</small></label></div>
+    <div class="cols"><label>Video link<input name="video_url" value="<%= p.video_url %>" placeholder="YouTube or Vimeo, optional"></label><label>Live demo link<input name="demo_url" value="<%= p.demo_url %>" placeholder="Optional"></label></div>
+  </section>
+  <%- include('_search') %>
+</div><div class="sticky">
+  <section class="card form"><h2>Status</h2><%- include('_publish') %><button class="btn primary wide">Save tool</button></section>
+  <section class="card form"><h2>Where it is sold</h2>
+    <% if (choices.length) { %><fieldset><legend>Packs that include it</legend><% for (const k of choices) { %><label class="check" style="margin-bottom:10px"><input type="checkbox" name="packs" value="<%= k.id %>"<%= chosen.includes(k.id) ? ' checked' : '' %>><span><%= k.title %> <span class="muted" style="font-weight:400"><%= k.price ? money(k.price) : 'Free' %><%= k.status === 'published' ? '' : ', draft' %></span></span></label><% } %></fieldset><% } else { %><p class="muted">You have no packs yet. Save this tool, then <a href="/admin/packs/new">add a pack</a>.</p><% } %>
+    <label class="check" style="margin-top:18px"><input type="checkbox" name="sell_alone" value="1"<%= p.sell_alone ? ' checked' : '' %>><span>Also sell it on its own<small>With its own price, or free to bring people in.</small></span></label>
+    <div class="reveal"><div><div class="cols keep"><label>Price in ₹<input name="price" inputmode="decimal" value="<%= p.sell_alone || error ? priceText : '' %>" placeholder="0 = free"></label><label>Was, in ₹<input name="compare_price" inputmode="decimal" value="<%= compareText %>" placeholder="Optional"></label></div></div></div>
+  </section>
+  <% if (p.id && p.sell_alone && p.status === 'published') { %><section class="card"><h2><%= p.price ? 'Buy link' : 'Free link' %></h2><p class="muted">Opens the checkout for this tool alone.</p><%- include('_link', { link: `${config.baseUrl}/buy/${p.slug}` }) %></section><% } %>
+  <% if (p.id) { %><button class="btn danger wide" form="delete" data-yes="Delete tool" data-confirm="Delete <%= p.title %>? If anyone has it in an order, it is archived instead and buyers keep their downloads.">Delete tool</button><% } %>
+</div><div class="savebar" id="savebar" role="status"><i></i><span></span><button class="btn small primary">Save tool</button></div></form>
+<%- include('_forms') %>

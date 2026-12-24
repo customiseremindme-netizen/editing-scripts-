@@ -1,0 +1,3 @@
+<% if (p.id) { %><form id="delete" method="post" action="/admin/delete/<%= p.id %>"></form><% } %>
+<% for (const f of files) { %><form id="file-<%= f.id %>" method="post" action="/admin/files/<%= f.id %>/delete"></form><% } %>
+<% for (const im of images) { %><form id="img-<%= im.id %>" method="post" action="/admin/images/<%= im.id %>/delete"></form><form id="first-<%= im.id %>" method="post" action="/admin/images/<%= im.id %>/first"></form><% } %>

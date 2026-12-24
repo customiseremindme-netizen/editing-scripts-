@@ -1,0 +1,2 @@
+<nav class="tabs" aria-label="Status"><% for (const [k, l] of [['', 'All'], ['published', 'Live'], ['draft', 'Drafts'], ['archived', 'Archived']]) { %><a href="?status=<%= k %>"<% if (status === k) { %> aria-current="true"<% } %>><%= l %></a><% } %></nav>
+<% if (q || items.length > 8) { %><form class="filters" method="get"><input type="hidden" name="status" value="<%= status %>"><input type="search" name="q" value="<%= q %>" placeholder="Search by name" aria-label="Search by name"><button class="btn">Search</button></form><% } %>

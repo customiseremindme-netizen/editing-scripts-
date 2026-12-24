@@ -1,21 +1,26 @@
 <%
-const nav = [
-  ['/admin', 'home', 'Overview'], ['/admin/orders', 'orders', 'Orders', todo.review], ['/admin/products', 'box', 'Products'], ['/admin/categories', 'tag', 'Categories'],
-  ['/admin/customers', 'users', 'Customers'], ['/admin/coupons', 'percent', 'Coupons'], ['/admin/reviews', 'star', 'Reviews', todo.reviews], ['/admin/messages', 'mail', 'Messages', todo.messages],
-  ['/admin/content', 'page', 'Pages and FAQ'], ['/admin/settings', 'gear', 'Settings'],
+// The first four sit in the bar at the bottom of a phone, the rest open under "More".
+const groups = [
+  [['/admin', 'home', 'Overview'], ['/admin/orders', 'orders', 'Orders', todo.review]],
+  [['/admin/packs', 'pack', 'Packs'], ['/admin/tools', 'box', 'Tools'], ['/admin/categories', 'tag', 'Categories'], ['/admin/coupons', 'percent', 'Coupons']],
+  [['/admin/customers', 'users', 'Customers'], ['/admin/reviews', 'star', 'Reviews', todo.reviews], ['/admin/messages', 'mail', 'Messages', todo.messages]],
+  [['/admin/content', 'page', 'Pages and FAQ'], ['/admin/settings', 'gear', 'Settings']],
 ];
 const here = (h) => (h === '/admin' ? /^\/admin\/?$/.test(path) : path === h || path.startsWith(h + '/'));
-%><!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title><%= title %> · <%= store.store_name %> admin</title><link rel="stylesheet" href="<%= asset('css/admin.css') %>"><script src="<%= asset('js/admin.js') %>" defer></script></head>
+const tabs = [...groups[0], ...groups[1].slice(0, 2)];
+const waiting = todo.reviews + todo.messages;
+%><!doctype html>
+<html lang="en" style="<%= themeCss(store.theme) %>"><head><%- include('_head') %></head>
 <body>
-<header class="top"><button class="icon-btn" id="menu" aria-expanded="false" aria-controls="side" aria-label="Menu"><%- include('../partials/icon', { name: 'menu' }) %></button><strong><%= store.store_name %></strong></header>
+<header class="top"><a class="logo" href="/admin"><%- include('../partials/logo') %><%= store.store_name %></a><a href="/" target="_blank" aria-label="View store"><%- include('../partials/icon', { name: 'external', size: 22 }) %></a></header>
 <aside class="side" id="side">
-  <a class="brand" href="/admin"><%= store.store_name %></a>
-  <nav aria-label="Admin"><% for (const [href, icon, label, n] of nav) { %><a href="<%= href %>"<% if (here(href)) { %> aria-current="page"<% } %>><%- include('../partials/icon', { name: icon }) %><span><%= label %></span><% if (n) { %><b class="count"><%= n %></b><% } %></a><% } %></nav>
+  <a class="logo" href="/admin"><%- include('../partials/logo') %><%= store.store_name %></a>
+  <% groups.forEach((group) => { %><nav<% if (group.every((g) => tabs.includes(g))) { %> class="in-tabs"<% } %>><% for (const g of group) { const [href, icon, label, n] = g; %><a href="<%= href %>"<% if (tabs.includes(g)) { %> class="in-tabs"<% } %><% if (here(href)) { %> aria-current="page"<% } %>><%- include('../partials/icon', { name: icon }) %><span><%= label %></span><% if (n) { %><b class="count"><%= n %></b><% } %></a><% } %></nav><% }) %>
   <div class="side-end"><a href="/" target="_blank"><%- include('../partials/icon', { name: 'external' }) %><span>View store</span></a>
   <form method="post" action="/admin/logout"><button><%- include('../partials/icon', { name: 'out' }) %><span>Sign out</span></button></form></div>
 </aside>
-<main>
-  <% if (flash) { %><p class="notice <%= flash.type %>" role="status"><%= flash.text %></p><% } %>
-  <%- body %>
-</main>
+<main><%- body %></main>
+<nav class="tabbar" aria-label="Main"><% for (const [href, icon, label, n] of tabs) { %><a href="<%= href %>"<% if (here(href)) { %> aria-current="page"<% } %>><%- include('../partials/icon', { name: icon, size: 23 }) %><%= label %><% if (n) { %><b class="count"><%= n %></b><% } %></a><% } %><button id="more" aria-expanded="false" aria-controls="side"<% if (!tabs.some((t) => here(t[0]))) { %> aria-current="true"<% } %>><%- include('../partials/icon', { name: 'menu', size: 23 }) %>More<% if (waiting) { %><b class="count"><%= waiting %></b><% } %></button></nav>
+<% if (flash) { %><div class="toast <%= flash.type %>" id="toast" role="<%= flash.type === 'error' ? 'alert' : 'status' %>"><span><%= flash.text %></span><button aria-label="Close"><%- include('../partials/icon', { name: 'close', size: 16 }) %></button></div><% } %>
+<dialog class="ask" id="ask"><p></p><form method="dialog" class="actions"><button class="btn">Cancel</button><button class="btn yes" type="button"></button></form></dialog>
 </body></html>

@@ -16,7 +16,7 @@ const here = (p) => (path === p || path.startsWith(`${p}/`) ? ' aria-current="pa
 <meta name="theme-color" content="<%= themeOf(store.theme).bg %>">
 <link rel="icon" href="/favicon.svg?<%= store.theme %>" type="image/svg+xml">
 <link rel="preload" href="/assets/fonts/anek-latin.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/assets/fonts/anek-rupee.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="<%= asset('css/store.css') %>">
+<link rel="stylesheet" href="<%= asset('css/fonts.css') %>"><link rel="stylesheet" href="<%= asset('css/store.css') %>">
 <script src="<%= asset('js/store.js') %>" defer></script>
 <% if (locals.gateway) { %><script src="https://checkout.razorpay.com/v1/checkout.js" defer></script><% } %>
 <% if (locals.ld) { %><script type="application/ld+json"><%- json(ld) %></script><% } %>

@@ -1,0 +1,5 @@
+<details class="fold"><summary>Web address and Google<span>Filled in for you</span><%- include('../partials/icon', { name: 'plus', size: 19 }) %></summary><div class="form">
+  <label>Page address<input name="slug" value="<%= p.slug %>" placeholder="Made from the name"><small><%= p.id ? 'Links you already shared stop working if you change this.' : 'The last part of the link, such as design-pack.' %></small></label>
+  <label>Title in search results<input name="seo_title" value="<%= p.seo_title %>" maxlength="120" placeholder="Uses the name"></label>
+  <label>Text in search results<textarea name="seo_description" rows="2" maxlength="300" placeholder="Uses the one-line summary"><%= p.seo_description %></textarea></label>
+</div></details>
