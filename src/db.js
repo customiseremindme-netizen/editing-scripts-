@@ -1,7 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { paths, ensureDirs } from './config.js';
 
-const migrations = [
+export const migrations = [
   `
   CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 

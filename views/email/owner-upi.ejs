@@ -1,5 +1,5 @@
 <%- include('_top') %>
-<h1 style="font-size:23px;line-height:1.25;margin:0 0 12px">Check a UPI payment</h1>
-<p><%= order.name %> says they sent <strong><%= money(order.total) %></strong> with reference <strong><%= order.payment_reference %></strong>. Find it in your bank or UPI app, then mark the order as paid to release the files.</p>
+<h1 style="font-size:26px;line-height:1.2;margin:0 0 12px">Check a UPI payment</h1>
+<p style="margin:0"><%= order.name %> says they sent <strong><%= money(order.total) %></strong> with reference <strong><%= order.payment_reference %></strong>. Find it in your bank or UPI app, then mark the order as paid to release the files.</p>
 <%- include('_button', { href: `${baseUrl}/admin/orders/${order.id}`, text: 'Open the order' }) %>
 <%- include('_bottom') %>

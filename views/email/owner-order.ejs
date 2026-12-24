@@ -1,6 +1,6 @@
 <%- include('_top') %>
-<h1 style="font-size:23px;line-height:1.25;margin:0 0 12px">New order: <%= money(order.total) %></h1>
-<p><strong><%= order.name %></strong><br><%= order.email %><%= order.phone ? ` · ${order.phone}` : '' %></p>
-<ul style="padding-left:20px"><% for (const i of items) { %><li><%= i.title %></li><% } %></ul>
+<h1 style="font-size:26px;line-height:1.2;margin:0 0 12px"><%= order.total ? `You sold ${money(order.total)}` : 'Someone took a free download' %></h1>
+<p style="margin:0 0 14px"><strong><%= order.name %></strong><br><%= order.email %><% if (order.phone) { %><br><%= order.phone %><% } %></p>
+<% for (const i of items) { %><p style="margin:0 0 6px"><%= i.title %><% if (i.kind === 'pack') { %> <span style="color:<%= t.inkMute %>">(<%= plural(i.tools.length, 'tool') %>)</span><% } %></p><% } %>
 <%- include('_button', { href: `${baseUrl}/admin/orders/${order.id}`, text: 'Open the order' }) %>
 <%- include('_bottom') %>

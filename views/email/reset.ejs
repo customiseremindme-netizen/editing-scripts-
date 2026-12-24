@@ -1,6 +1,6 @@
 <%- include('_top') %>
-<h1 style="font-size:23px;line-height:1.25;margin:0 0 12px">Reset your password</h1>
-<p>Use this button to choose a new password. It works once, for the next hour.</p>
+<h1 style="font-size:26px;line-height:1.2;margin:0 0 12px">Choose a new password</h1>
+<p style="margin:0">This button works once, for the next hour.</p>
 <%- include('_button', { href: link, text: 'Choose a new password' }) %>
-<p style="font-size:14px;color:#555">If you did not ask for this, ignore the email. Your password stays the same.</p>
+<p style="margin:0;font-size:14px;color:<%= t.inkMute %>">If you did not ask for this, ignore the email. Your password stays the same.</p>
 <%- include('_bottom') %>

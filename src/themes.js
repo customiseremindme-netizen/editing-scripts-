@@ -21,6 +21,9 @@ export const THEMES = {
   },
 };
 export const DEFAULT_THEME = 'marigold';
+
+/** Box colours, one for each category in turn. The first is for tools without a category. Same values as .c0 to .c6 in the stylesheets. */
+export const BOXES = ['#dcd3cb', '#ff9a3d', '#5fb9ff', '#4bd084', '#ffd84d', '#cba6ff', '#ff94b8'];
 export const themeOf = (id) => THEMES[id] || THEMES[DEFAULT_THEME];
 
 /** The theme as CSS variables, for a style attribute: --bg:#2b0714;--hot-ink:… */

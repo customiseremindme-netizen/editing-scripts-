@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import sharp from 'sharp';
-import { db, stop, base, Browser, makeProduct, checkout, buyer, reload, items, fileOf, adminBrowser } from './helpers.js';
+import { db, stop, base, Browser, makeProduct, makePack, checkout, buyer, items, fileOf, row, saveItem, adminBrowser } from './helpers.js';
 // Loaded after the helpers, which point the app at a temporary data folder first.
 const { paths } = await import('../src/config.js');
 const { saveSettings } = await import('../src/settings.js');
@@ -68,7 +68,7 @@ test('a single-use coupon works once per customer', async () => {
   const go = async () => {
     const browser = new Browser();
     await browser.post('/cart/add', { product: p.id });
-    await browser.post('/cart/coupon', { code: 'once' });
+    await browser.post('/coupon', { code: 'once', to: '/checkout' });
     return browser.post('/checkout', { ...buyer, email: 'once@example.com', expected: 0 });
   };
   assert.match((await go()).to, /^\/order\//);
@@ -96,18 +96,19 @@ test('downloads stop at the limit, belong to one product and count resumes once'
 test('drafts and product files have no public address', async () => {
   const draft = makeProduct({ status: 'draft' });
   const b = new Browser();
-  assert.equal((await b.get(`/product/${draft.slug}`)).status, 404);
+  assert.equal((await b.get(`/tool/${draft.slug}`)).status, 404);
+  assert.equal((await b.get(`/buy/${draft.slug}`)).status, 404);
   await b.post('/cart/add', { product: draft.id });
   assert.equal(b.jar.has('cart'), false);
   const stored = fileOf(draft).stored_name;
   for (const u of [`/media/${stored}`, `/media/../files/${stored}`, `/media/%2e%2e/files/${stored}`, '/media/..%2fstore.db', '/assets/../.env']) {
     assert.ok([400, 403, 404].includes((await b.get(u)).status), u);
   }
-  assert.equal((await (await adminBrowser()).get(`/admin/products/${draft.id}/preview`)).status, 200);
+  assert.equal((await (await adminBrowser()).get(`/admin/preview/${draft.id}`)).status, 200);
 });
 
 test('every admin page needs an admin', async () => {
-  const urls = ['/admin', '/admin/orders', '/admin/orders.csv', '/admin/products', '/admin/customers.csv', '/admin/settings', '/admin/subscribers.csv', '/admin/files/1/download'];
+  const urls = ['/admin', '/admin/orders', '/admin/orders.csv', '/admin/packs', '/admin/tools', '/admin/preview/1', '/admin/customers.csv', '/admin/settings', '/admin/subscribers.csv', '/admin/files/1/download'];
   const customer = new Browser();
   await customer.post('/register', { name: 'Curious', email: 'curious@example.com', password: 'longenough1' });
   // A customer session placed in the admin cookie must not work either.
@@ -164,7 +165,7 @@ test('only buyers can review, and reviews wait for approval', async () => {
   const { browser, order } = await checkout([p]);
   const post = (body) => browser.post(`/order/${order.token}/review`, { item: items(order)[0].id, rating: 5, body });
   await post('Saved me an hour <b>today</b>');
-  const page = () => new Browser().get(`/product/${p.slug}`);
+  const page = () => new Browser().get(`/tool/${p.slug}`);
   assert.doesNotMatch((await page()).text, /Saved me an hour/);
   const review = db.get('SELECT * FROM reviews WHERE product_id = ?', p.id);
   await (await adminBrowser()).post(`/admin/reviews/${review.id}`, { status: 'approved' });
@@ -176,18 +177,10 @@ test('only buyers can review, and reviews wait for approval', async () => {
   assert.equal((await new Browser().post('/order/nope/review', { item: 1, rating: 5 })).status, 404);
 });
 
-test('admin can add a product with files and pictures, and cannot publish an empty one', async () => {
+test('admin can add a tool with files and pictures, and cannot publish an empty one', async () => {
   const admin = await adminBrowser();
-  const cookie = [...admin.jar].map(([k, v]) => `${k}=${v}`).join('; ');
-  const save = async (to, fields, files = {}) => {
-    const form = new FormData();
-    for (const [k, v] of Object.entries(fields)) form.append(k, v);
-    for (const [k, [data, name]] of Object.entries(files)) form.append(k, new Blob([data]), name);
-    const res = await fetch(`${base}/admin/products/${to}`, { method: 'POST', redirect: 'manual', headers: { cookie, 'sec-fetch-site': 'same-origin' }, body: form });
-    return { status: res.status, id: /\/admin\/products\/(\d+)$/.exec(res.headers.get('location') || '')?.[1], text: await res.text() };
-  };
-  const row = (id) => db.get('SELECT * FROM products WHERE id = ?', id);
-  const base1 = { title: 'Swatch Namer', price: '499.50', compare_price: '799', status: 'published' };
+  const save = (to, fields, files) => saveItem(`tools/${to}`, fields, { files });
+  const base1 = { title: 'Swatch Namer', sell_alone: '1', price: '499.50', compare_price: '799', status: 'published' };
 
   const empty = await save('new', base1);
   assert.equal(row(empty.id).status, 'draft');
@@ -199,26 +192,26 @@ test('admin can add a product with files and pictures, and cannot publish an emp
   assert.equal(fileOf(p).original_name, 'नमस्ते Swatch.jsx');
   const img = db.get('SELECT filename FROM product_images WHERE product_id = ?', p.id);
   assert.ok(fs.existsSync(path.join(paths.images, `${img.filename}-s.webp`)));
-  assert.equal((await new Browser().get(`/product/${p.slug}`)).status, 200);
+  assert.equal((await new Browser().get(`/tool/${p.slug}`)).status, 200);
 
   await admin.post(`/admin/files/${fileOf(p).id}/delete`);
-  assert.ok(fileOf(p), 'the last file of a product on sale cannot be removed');
+  assert.ok(fileOf(p), 'the last file of a tool on sale cannot be removed');
 
   await save(p.id, base1, { images: ['<svg onload=alert(1)>', 'x.png'] });
   assert.equal(db.get('SELECT COUNT(*) AS n FROM product_images WHERE product_id = ?', p.id).n, 1, 'a fake image is refused');
 
-  const bad = await save('new', { title: 'Wrong prices', price: '500', compare_price: '400' });
+  const bad = await save('new', { title: 'Wrong prices', sell_alone: '1', price: '500', compare_price: '400' });
   assert.equal(bad.status, 400);
   assert.match(bad.text, /value="Wrong prices"/, 'what was typed is kept');
   assert.deepEqual(fs.readdirSync(paths.tmp), [], 'no temporary uploads left behind');
 });
 
-test('deleting a sold product keeps the buyer\'s downloads', async () => {
+test('deleting a sold tool keeps the buyer\'s downloads', async () => {
   const p = free();
   const { browser, order } = await checkout([p]);
-  await (await adminBrowser()).post(`/admin/products/${p.id}/delete`);
-  assert.equal(db.get('SELECT status FROM products WHERE id = ?', p.id).status, 'archived');
-  assert.equal((await browser.get(`/product/${p.slug}`)).status, 404);
+  await (await adminBrowser()).post(`/admin/delete/${p.id}`);
+  assert.equal(row(p.id).status, 'archived');
+  assert.equal((await browser.get(`/tool/${p.slug}`)).status, 404);
   assert.equal((await browser.get(`/download/${items(order)[0].download_token}/${fileOf(p).id}`)).status, 200);
 });
 
@@ -230,20 +223,27 @@ test('an admin can add an order as a gift', async () => {
 });
 
 test('every page renders, including with odd input', async () => {
-  const p = makeProduct({ price: 49900 });
-  const { order } = await checkout([free()]);
   const b = new Browser();
-  for (const u of ['/', '/shop', '/shop?q=%25_%27&sort=bad&price=free', '/shop?q[]=x&sort[]=y', `/product/${p.slug}`, '/cart', '/contact', '/info/terms', '/info/privacy', '/info/refunds', '/info/licence', '/info/delivery', '/login', '/register', '/forgot', '/find-order', '/demo/invoice-creator', '/sitemap.xml', '/robots.txt', '/healthz', `/order/${order.token}`]) {
+  const p = makeProduct({ price: 49900 });
+  const pack = makePack([p, makeProduct({ sell_alone: 0, price: 0 })]);
+  const one = makePack([p], { price: 0 });
+  const { order } = await checkout([free()]);
+  for (const u of ['/', '/packs', '/tools', '/tools/illustrator', '/tools?q=%25_%27', '/tools?q[]=x', `/tool/${p.slug}`, `/pack/${pack.slug}`, `/pack/${one.slug}`, `/buy/${pack.slug}`, `/buy/${one.slug}`, '/cart', '/contact', '/info/terms', '/info/privacy', '/info/refunds', '/info/licence', '/info/delivery', '/login', '/register', '/forgot', '/find-order', '/demo/invoice-creator', '/sitemap.xml', '/robots.txt', '/healthz', `/order/${order.token}`]) {
     assert.equal((await b.get(u)).status, 200, u);
   }
+  assert.equal((await b.get(`/buy?pack=${pack.slug}`)).to, `/buy/${pack.slug}`);
+  assert.equal((await b.get(`/tool/${pack.slug}`)).to, `/pack/${pack.slug}`, 'a pack opened as a tool goes to the right page');
+  for (const u of ['/buy', '/buy/nothing', '/pack/nothing', '/tools/nothing']) assert.equal((await b.get(u.replace(/^\/buy$/, '/buy/none'))).status, 404, u);
   b.jar.set('cart', 'abc.-1.99999999999999999999.7e9');
   assert.equal((await b.get('/cart')).status, 200);
+  assert.equal(b.jar.has('cart'), false, 'a broken cart is cleared');
   assert.equal((await b.get('/checkout')).to, '/cart');
   const admin = await adminBrowser();
-  for (const u of ['', '?days=7', '?days=90', '/orders', '/orders?q=%25&status=paid&from=2026-01-01&to=2026-12-31', '/orders.csv', '/orders/new', `/orders/${order.id}`, '/products', '/products/new', `/products/${p.id}`, '/categories', '/customers', '/customers?q=buyer', '/customers.csv', '/customers/view?email=buyer@example.com', '/coupons', '/reviews', '/messages', '/subscribers.csv', '/content', '/content/pages/1', '/content/pages/new', '/settings']) {
+  for (const u of ['', '?days=7', '?days=90', '/orders', '/orders?q=%25&status=paid&from=2026-01-01&to=2026-12-31', '/orders.csv', '/orders/new', `/orders/${order.id}`, '/packs', '/packs?status=draft&q=x', '/packs/new', `/packs/${pack.id}`, '/tools', '/tools?q=%25', '/tools/new', `/tools/${p.id}`, `/preview/${pack.id}`, `/preview/${p.id}`, '/categories', '/customers', '/customers?q=buyer', '/customers.csv', '/customers/view?email=buyer@example.com', '/coupons', '/reviews', '/messages', '/subscribers.csv', '/content', '/content/pages/1', '/content/pages/new', '/settings']) {
     assert.equal((await admin.get(`/admin${u}`)).status, 200, `/admin${u}`);
   }
-  for (const u of ['/admin/orders/999999', '/admin/products/abc', '/nothing']) assert.equal((await admin.get(u)).status, 404, u);
+  assert.equal((await admin.get(`/admin/tools/${pack.id}`)).to, `/admin/packs/${pack.id}`, 'a pack opens in the pack editor');
+  for (const u of ['/admin/orders/999999', '/admin/tools/abc', '/nothing']) assert.equal((await admin.get(u)).status, 404, u);
 });
 
 test('settings are checked before they are saved', async () => {

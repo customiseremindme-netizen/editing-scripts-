@@ -84,16 +84,23 @@ export class Browser {
 }
 
 let n = 0;
+/** A tool that is also sold on its own, with one file, unless told otherwise. */
 export function makeProduct({ price = 49900, status = 'published', files = 1, ...rest } = {}) {
   n += 1;
   const at = new Date().toISOString();
-  const id = db.insert('products', { slug: `product-${n}`, title: `Product ${n}`, price, status, created_at: at, updated_at: at, ...rest });
+  const id = db.insert('products', { slug: `product-${n}`, title: `Product ${n}`, price, status, sell_alone: 1, created_at: at, updated_at: at, ...rest });
   for (let i = 0; i < files; i++) {
     const stored = `file-${n}-${i}`;
     fs.writeFileSync(path.join(paths.files, stored), `contents of ${stored}`);
     db.insert('product_files', { product_id: id, original_name: `tool-${n}-${i}.jsx`, stored_name: stored, size: 20, created_at: at });
   }
   return db.get('SELECT * FROM products WHERE id = ?', id);
+}
+
+export function makePack(tools, { price = 99900, ...rest } = {}) {
+  const pack = makeProduct({ kind: 'pack', price, files: 0, ...rest });
+  for (const t of tools) db.insert('pack_items', { pack_id: pack.id, product_id: t.id });
+  return pack;
 }
 
 export const buyer = { email: 'buyer@example.com', name: 'Test Buyer', phone: '9555501234', state: 'Tamil Nadu', agree: '1' };
@@ -120,6 +127,30 @@ export function hook(event, payment, secret = 'hook-secret', extra = {}) {
 export const reload = (order) => db.get('SELECT * FROM orders WHERE id = ?', order.id);
 export const items = (order) => db.all('SELECT * FROM order_items WHERE order_id = ? ORDER BY id', order.id);
 export const fileOf = (product) => db.get('SELECT * FROM product_files WHERE product_id = ?', product.id);
+export const row = (id) => db.get('SELECT * FROM products WHERE id = ?', id);
+
+/** Buys and pays, and returns a way to try the order's download links. */
+export async function buy(products, options) {
+  const bought = await checkout(products, options);
+  if (bought.order.status !== 'paid') await hook('payment.captured', pay(bought.order));
+  const [line] = items(bought.order);
+  const get = async (file = '') => (await bought.browser.get(`/download/${line.download_token}${file && `/${file.id}`}`)).status;
+  return { ...bought, order: reload(bought.order), line, get };
+}
+
+/** Sends the admin's pack or tool form, which carries files. */
+export async function saveItem(to, fields, { files = {}, quiet = false } = {}) {
+  const b = await adminBrowser();
+  const form = new FormData();
+  for (const [k, v] of Object.entries(fields)) for (const one of [v].flat()) form.append(k, one);
+  for (const [k, [data, name]] of Object.entries(files)) form.append(k, new Blob([data]), name);
+  const cookie = [...b.jar].map(([k, v]) => `${k}=${v}`).join('; ');
+  const res = await fetch(`${base}/admin/${to}`, { method: 'POST', redirect: 'manual', body: form, headers: { cookie, 'sec-fetch-site': 'same-origin', ...(quiet ? { 'x-save': '1' } : {}) } });
+  const text = await res.text();
+  const said = res.headers.getSetCookie().map((c) => /^flash=([^;]+)/.exec(c)?.[1]).find(Boolean);
+  const json = quiet ? JSON.parse(text) : null;
+  return { status: res.status, text, json, id: Number(/\/admin\/(?:tools|packs)\/(\d+)$/.exec(res.headers.get('location') || json?.to || '')?.[1]) || null, says: said ? JSON.parse(decodeURIComponent(said)).text : '' };
+}
 
 let admin;
 /** One shared admin session, so the sign-in limiter is not used up by the tests. */

@@ -1,0 +1,6 @@
+<%
+const box = (width, span = 1) => `<td width="${width}" height="6" colspan="${span}" bgcolor="${t.text}"></td>`;
+const strap = (height) => `<td width="5" height="${height}" bgcolor="${t.two}"></td>`;
+const gap = `<tr><td height="2" colspan="2"></td>${strap(2)}<td colspan="2"></td></tr>`;
+const outer = `<tr>${box(14, 2)}${strap(6)}${box(4)}<td width="3"></td></tr>`;
+%><table role="presentation" cellpadding="0" cellspacing="0" style="font-size:0;line-height:0"><%- outer %><%- gap %><tr><td width="3"></td><%- box(11) %><%- strap(6) %><%- box(7, 2) %></tr><%- gap %><%- outer %></table>

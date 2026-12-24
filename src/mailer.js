@@ -5,7 +5,8 @@ import nodemailer from 'nodemailer';
 import { config, paths, ROOT } from './config.js';
 import { db } from './db.js';
 import { settings } from './settings.js';
-import { now, money, date } from './util.js';
+import { BOXES, themeOf } from './themes.js';
+import { now, money, date, nudge, plural, tone } from './util.js';
 
 export const smtpReady = () => Boolean(config.smtp.host && config.smtp.from);
 
@@ -16,6 +17,9 @@ const getTransport = () =>
     auth: config.smtp.user ? { user: config.smtp.user, pass: config.smtp.pass } : undefined,
     connectionTimeout: 15_000, socketTimeout: 30_000,
   }));
+
+/** What every template can use. "t" holds the store's colours, because emails cannot read a stylesheet. */
+const helpers = { money, date, nudge, plural, hex: (p) => BOXES[Number(tone(p).slice(1))] };
 
 const log = (recipient, subject, status, error = '') =>
   db.insert('email_log', { recipient, subject, status, error: String(error).slice(0, 500), created_at: now() });
@@ -28,7 +32,7 @@ export async function sendMail(to, subject, template, data = {}) {
   try {
     const store = settings();
     const html = await ejs.renderFile(path.join(ROOT, 'views/email', `${template}.ejs`), {
-      ...data, store, subject, baseUrl: config.baseUrl, money, date,
+      ...data, ...helpers, store, subject, t: themeOf(store.theme), baseUrl: config.baseUrl,
     });
     if (!smtpReady()) {
       const name = `${now().replace(/[:.]/g, '-')}-${template}.html`;

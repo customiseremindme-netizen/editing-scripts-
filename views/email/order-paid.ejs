@@ -1,10 +1,13 @@
-<%- include('_top') %>
-<h1 style="font-size:23px;line-height:1.25;margin:0 0 12px">Your files are ready, <%= order.name.split(' ')[0] %></h1>
-<p style="margin:0 0 8px">Thank you for your order. Open the order page to download everything. The link is private, so please keep it to yourself.</p>
+<%- include('_top', { preview: 'Your download link is inside.' }) %>
+<%
+const cell = `border-top:1px solid ${t.paper}`;
+const only = items.length === 1 && items[0];
+%><h1 style="font-size:26px;line-height:1.2;margin:0 0 12px"><%= only && only.kind === 'pack' ? `Your ${only.title} is ready` : 'Your files are ready' %></h1>
+<p style="margin:0">Thank you, <%= order.name.split(' ')[0] %>. Open your order to download everything. The link is private to you, and you can come back to it whenever you need the files again.</p>
 <%- include('_button', { href: `${baseUrl}/order/${order.token}`, text: 'Download my files' }) %>
-<table width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid #e4e4e0">
-<% for (const i of items) { %><tr><td style="padding:11px 0;border-bottom:1px solid #e4e4e0"><%= i.title %></td><td align="right" style="padding:11px 0;border-bottom:1px solid #e4e4e0;white-space:nowrap"><%= money(i.price) %></td></tr><% } %>
-<% if (order.discount) { %><tr><td style="padding:11px 0 0">Discount<%= order.coupon_code ? ` (${order.coupon_code})` : '' %></td><td align="right" style="padding:11px 0 0">−<%= money(order.discount) %></td></tr><% } %>
-<tr><td style="padding:11px 0"><strong>Total</strong></td><td align="right" style="padding:11px 0"><strong><%= money(order.total) %></strong></td></tr></table>
-<p style="margin:14px 0 0;font-size:14px;color:#555">Order <%= order.number %> · <%= date(order.paid_at) %><% if (order.invoice_number) { %> · <a href="<%= baseUrl %>/order/<%= order.token %>/invoice" style="color:#555">View invoice</a><% } %></p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+<% for (const i of items) { %><tr><td valign="top" style="padding:14px 0;<%= cell %>"><strong><%= i.title %></strong><% if (i.kind === 'pack' && i.tools.length) { %><br><span style="font-size:14px;color:<%= t.inkMute %>"><%= plural(i.tools.length, 'tool') %></span><% } %></td><td valign="top" align="right" style="padding:14px 0;<%= cell %>;white-space:nowrap"><%= i.price ? money(i.price) : 'Free' %></td></tr><% if (i.kind === 'pack' && i.tools.length) { %><tr><td colspan="2" style="padding:0 0 14px"><%- include('_pile', { tools: i.tools }) %></td></tr><% } %><% } %>
+<% if (order.discount) { %><tr><td style="padding:12px 0;<%= cell %>">Discount<%= order.coupon_code ? ` (${order.coupon_code})` : '' %></td><td align="right" style="padding:12px 0;<%= cell %>">−<%= money(order.discount) %></td></tr><% } %>
+<tr><td style="padding:14px 0;border-top:2px solid <%= t.ink %>"><strong>Total</strong></td><td align="right" style="padding:14px 0;border-top:2px solid <%= t.ink %>"><strong><%= order.total ? money(order.total) : 'Free' %></strong></td></tr></table>
+<p style="margin:10px 0 0;font-size:14px;color:<%= t.inkMute %>">Order <%= order.number %>, <%= date(order.paid_at) %><% if (order.invoice_number) { %>. <a href="<%= baseUrl %>/order/<%= order.token %>/invoice" style="color:<%= t.inkMute %>">View your invoice</a><% } %></p>
 <%- include('_bottom') %>

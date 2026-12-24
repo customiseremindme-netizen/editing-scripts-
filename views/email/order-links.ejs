@@ -1,6 +1,6 @@
-<%- include('_top') %>
-<h1 style="font-size:23px;line-height:1.25;margin:0 0 12px">Your orders</h1>
-<p>Here are the private links to your orders. Open one to download your files again.</p>
-<% for (const o of orders) { %><p style="margin:12px 0"><a href="<%= baseUrl %>/order/<%= o.token %>" style="color:#1a1a1a;font-weight:bold"><%= o.number %></a><br><span style="color:#555;font-size:14px"><%= date(o.paid_at) %> · <%= money(o.total) %></span></p><% } %>
-<p style="font-size:14px;color:#555">If you did not ask for this, you can ignore it.</p>
+<%- include('_top', { preview: 'Private links to download your files again.' }) %>
+<h1 style="font-size:26px;line-height:1.2;margin:0 0 12px">Your orders</h1>
+<p style="margin:0 0 18px">Here are the private links to your orders. Open one to download your files again.</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><% for (const o of orders) { %><tr><td style="padding:14px 0;border-top:1px solid <%= t.paper %>"><a href="<%= baseUrl %>/order/<%= o.token %>" style="color:<%= t.ink %>;font-weight:bold"><%= o.number %></a><br><span style="color:<%= t.inkMute %>;font-size:14px"><%= date(o.paid_at) %>, <%= o.total ? money(o.total) : 'free' %></span></td></tr><% } %></table>
+<p style="margin:16px 0 0;font-size:14px;color:<%= t.inkMute %>">If you did not ask for this, you can ignore it.</p>
 <%- include('_bottom') %>

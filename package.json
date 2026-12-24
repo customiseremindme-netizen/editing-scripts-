@@ -2,7 +2,7 @@
   "name": "digital-store",
   "version": "1.0.0",
   "private": true,
-  "description": "Digital product store with admin dashboard: scripts, Excel automations, business tools and skills",
+  "description": "Store that sells digital tools in packs, with an admin dashboard",
   "type": "module",
   "main": "server.js",
   "engines": {

@@ -43,7 +43,15 @@ function clearBought(req, res, order) {
   res.clearCookie('coupon', jar);
 }
 
-r.get('/cart', (req, res) => res.page('store/cart', { title: 'Your cart', noindex: true, ...basket(req) }));
+r.get('/cart', (req, res) => {
+  const state = basket(req);
+  // Forget anything that has gone off sale, so the number in the header matches what is listed.
+  if (state.products.length !== req.cart.length) {
+    setCart(res, state.products.map((p) => p.id));
+    res.locals.cartCount = state.products.length;
+  }
+  res.page('store/cart', { title: 'Your cart', noindex: true, ...state });
+});
 
 r.post('/cart/add', (req, res) => {
   const [product] = catalog.purchasable([Number(req.body.product) || 0]);
