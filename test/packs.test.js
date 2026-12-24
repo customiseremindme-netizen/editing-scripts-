@@ -2,7 +2,7 @@ import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { db, stop, base, Browser, makeProduct, makePack, checkout, buy, items, fileOf, row, saveItem, adminBrowser, nextDay } from './helpers.js';
+import { db, stop, base, Browser, makeProduct, makePack, checkout, buy, items, fileOf, row, saveItem, adminBrowser, nextDay, unzip } from './helpers.js';
 // Loaded after the helpers, which point the app at a temporary data folder first.
 const { paths } = await import('../src/config.js');
 const { saveSettings } = await import('../src/settings.js');
@@ -15,15 +15,6 @@ const cartOf = (b) => (b.jar.get('cart') || '').split('.').filter(Boolean).map(N
 const inPack = (pack) => db.all('SELECT product_id AS id FROM pack_items WHERE pack_id = ? ORDER BY 1', pack.id).map((x) => x.id);
 /** What the pack editor sends, with changes. */
 const packForm = (pack, tools, more = {}) => ({ title: pack.title, price: String(pack.price / 100), status: 'published', share_new: '1', tools: tools.map((t) => t.id), ...more });
-
-/** Names and sizes of the entries in a ZIP, read from its own directory. */
-function entries(zip) {
-  const out = [];
-  for (let at = zip.indexOf('PK\x01\x02', 0, 'latin1'); at >= 0; at = zip.indexOf('PK\x01\x02', at + 46, 'latin1')) {
-    out.push(zip.subarray(at + 46, at + 46 + zip.readUInt16LE(at + 28)).toString('utf8'));
-  }
-  return out.sort();
-}
 
 test('the store opens before anything is for sale', async () => {
   const b = new Browser();
@@ -55,10 +46,11 @@ test('a pack delivers the files of its own tools and nothing else, one by one or
   assert.equal(Number(res.headers.get('content-length')), zip.length, 'the size is known, so browsers can show progress');
   assert.match(res.headers.get('content-disposition'), /filename="Everyday Pack\.zip"/);
   const second = db.all('SELECT original_name AS name FROM product_files WHERE product_id = ? ORDER BY id', b.id).map((f) => f.name);
-  assert.deepEqual(entries(zip), [
+  const inside = unzip(zip);
+  assert.deepEqual([...inside.keys()].sort(), [
     `Everyday Pack/Arrow Maker/${fileOf(a).original_name}`, 'Everyday Pack/Guide.pdf', `Everyday Pack/${b.title}/${second[0]}`, `Everyday Pack/${b.title}/${second[1]}`, 'Everyday Pack/Read me first.txt',
   ].sort());
-  assert.ok(zip.includes(`contents of ${fileOf(a).stored_name}`));
+  assert.equal(String(inside.get(`Everyday Pack/Arrow Maker/${fileOf(a).original_name}`)), `contents of ${fileOf(a).stored_name}`);
   assert.ok(!zip.includes(`contents of ${fileOf(outsider).stored_name}`));
 });
 

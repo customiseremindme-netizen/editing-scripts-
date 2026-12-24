@@ -129,6 +129,18 @@ export const items = (order) => db.all('SELECT * FROM order_items WHERE order_id
 export const fileOf = (product) => db.get('SELECT * FROM product_files WHERE product_id = ?', product.id);
 export const row = (id) => db.get('SELECT * FROM products WHERE id = ?', id);
 
+/** What is inside an uncompressed ZIP, by name. */
+export function unzip(zip) {
+  const out = new Map();
+  for (let at = zip.readUInt32LE(zip.length - 6); zip.readUInt32LE(at) === 0x02014b50;) {
+    const [name, extra, note] = [28, 30, 32].map((n) => zip.readUInt16LE(at + n));
+    const head = zip.readUInt32LE(at + 42), start = head + 30 + zip.readUInt16LE(head + 26) + zip.readUInt16LE(head + 28);
+    out.set(zip.toString('utf8', at + 46, at + 46 + name), zip.subarray(start, start + zip.readUInt32LE(at + 24)));
+    at += 46 + name + extra + note;
+  }
+  return out;
+}
+
 /** Makes every download so far look old, because trying again within a few hours is not counted. */
 export const nextDay = () => db.run("UPDATE downloads SET created_at = '2026-01-01T00:00:00.000Z'");
 

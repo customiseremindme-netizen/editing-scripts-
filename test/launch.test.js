@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { promisify } from 'node:util';
-import { db, stop, base, Browser, saveItem, adminBrowser, fileOf, row } from './helpers.js';
+import { db, stop, base, Browser, saveItem, adminBrowser, makeProduct, makePack, buy, fileOf, row, unzip } from './helpers.js';
 // Loaded after the helpers, which point the app at a temporary data folder first.
 const { config, paths, ROOT } = await import('../src/config.js');
 const { settings } = await import('../src/settings.js');
@@ -138,5 +138,29 @@ test('several copies can start together in an empty folder, and the samples come
   store.exec('PRAGMA foreign_keys = ON; DELETE FROM products');
   store.close();
   assert.equal((await start()).products, 0, 'samples that were removed do not come back');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('a backup holds the whole store and a new store can start from it', async () => {
+  const tool = makeProduct({ title: 'Kept Safe' });
+  await buy([makePack([tool])]);
+  assert.match((await new Browser().get('/admin/backup')).to, /^\/admin\/login/);
+  const { jar } = await adminBrowser();
+  const res = await fetch(`${base}/admin/backup`, { headers: { cookie: [...jar].map(([k, v]) => `${k}=${v}`).join('; ') } });
+  const zip = Buffer.from(await res.arrayBuffer());
+  assert.match(res.headers.get('content-disposition'), /filename="[^"]+ backup \d{4}-\d\d-\d\d\.zip"/);
+  assert.equal(Number(res.headers.get('content-length')), zip.length);
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'store-restored-'));
+  for (const [name, data] of unzip(zip)) {
+    fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
+    fs.writeFileSync(path.join(dir, name), data);
+  }
+  assert.equal(fs.readFileSync(path.join(dir, 'files', fileOf(tool).stored_name), 'utf8'), `contents of ${fileOf(tool).stored_name}`);
+  const count = 'SELECT (SELECT COUNT(*) FROM orders) AS orders, (SELECT COUNT(*) FROM products) AS products, (SELECT COUNT(*) FROM users) AS users';
+  const code = `const { bootstrap } = await import('./src/bootstrap.js'); await bootstrap(); const { db } = await import('./src/db.js'); console.log(JSON.stringify([db.get('${count}'), db.get('PRAGMA integrity_check').integrity_check])); db.close();`;
+  const { stdout } = await run(process.execPath, ['--input-type=module', '-e', code], { cwd: ROOT, env: { ...process.env, DATA_DIR: dir, ADMIN_EMAIL: '', ADMIN_PASSWORD: '' } });
+  assert.deepEqual(JSON.parse(stdout.trim().split('\n').at(-1)), [{ ...db.get(count) }, 'ok']);
+  assert.ok(!fs.readdirSync(paths.tmp).some((f) => f.startsWith('backup-')), 'the copy of the database is gone again');
   fs.rmSync(dir, { recursive: true, force: true });
 });

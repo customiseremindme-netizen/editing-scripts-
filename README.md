@@ -66,7 +66,7 @@ Set the `SMTP_*` values for any mailbox, then use **Settings > Email > Send a te
 
 ### Backups
 
-Stop the app and copy the whole data folder. That is everything: database, tool files and pictures.
+**Settings > Backup** in the dashboard downloads one ZIP with everything: database, tool files and pictures. To go back to it, unzip it into an empty folder, set `DATA_DIR` to that folder and restart the app.
 
 ## Good to know
 

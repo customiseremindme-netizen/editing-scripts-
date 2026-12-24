@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { pipeline } from 'node:stream';
 import { Router } from 'express';
 import multer from 'multer';
 import { db } from '../db.js';
@@ -10,6 +11,7 @@ import { THEMES } from '../themes.js';
 import * as u from '../util.js';
 import * as catalog from '../services/catalog.js';
 import * as orders from '../services/orders.js';
+import { backup } from '../services/bundle.js';
 import { takePiece, finishedUploads } from '../services/uploads.js';
 import { overview, todo, dayStart } from '../services/reports.js';
 import { razorpayReady } from '../services/razorpay.js';
@@ -531,6 +533,13 @@ r.get('/settings', (req, res) => res.page('admin/settings', {
   mail: db.all('SELECT * FROM email_log ORDER BY id DESC LIMIT 15'),
   warnDataDir: config.production && config.dataDirIsDefault,
 }));
+
+r.get('/backup', async (req, res) => {
+  const zip = await backup();
+  res.attachment(zip.name).type('application/zip').set({ 'Cache-Control': 'private, no-store, no-transform', 'Content-Length': String(zip.size) });
+  if (req.method === 'HEAD') { zip.stream.destroy(); return res.end(); }
+  pipeline(zip.stream, res, (err) => { if (err && err.code !== 'ERR_STREAM_PREMATURE_CLOSE') console.error('Backup failed:', err.message); });
+});
 
 const CHECKBOXES = { payments: ['upi_enabled'], tax: ['gst_enabled'] };
 r.post('/settings/:section', async (req, res) => {
