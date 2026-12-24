@@ -20,7 +20,7 @@ const buy = main && `${config.baseUrl}/buy/${main.slug}`;
   <div class="figures">
     <div class="lead"><span>Revenue</span><strong><%= money(n.revenue) %></strong><small><%= change(n.revenue, b.revenue) %></small></div>
     <div><span>Orders</span><strong><%= n.orders %></strong><small><%= change(n.orders, b.orders) %></small></div>
-    <div><span>Average order</span><strong><%= money(aov) %></strong><small><%= change(aov, aovB) %></small></div>
+    <div><span>Average order</span><strong><%= money(Math.round(aov / 100) * 100) %></strong><small><%= change(aov, aovB) %></small></div>
     <div><span>Buyers</span><strong><%= n.buyers %></strong><small><%= change(n.buyers, b.buyers) %></small></div>
     <div><span>Refunded</span><strong><%= money(n.refunds) %></strong><small><%= plural(n.downloads, 'download') %> served</small></div>
   </div>
