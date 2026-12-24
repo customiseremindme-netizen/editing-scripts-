@@ -22,9 +22,11 @@ test('a store from before packs keeps its products, orders and downloads', async
   migrate();
   migrate(); // a second start changes nothing
   const { purchasable } = await import('../src/services/catalog.js');
-  const { findDownload, orderItems } = await import('../src/services/orders.js');
+  const { findDownload, recordDownload, orderItems } = await import('../src/services/orders.js');
   assert.equal(db.get('PRAGMA user_version').user_version, migrations.length);
   assert.deepEqual(purchasable([product]).map((p) => [p.kind, p.price]), [['tool', 49900]], 'still sold on its own');
   assert.equal(findDownload('old-link', file).file.original_name, 'old.jsx', 'the old link still works');
-  assert.deepEqual(orderItems(order)[0].files.map((f) => f.id), [file]);
+  const { item, file: found } = findDownload('old-link', file);
+  recordDownload(item, found, '198.51.100.1');
+  assert.deepEqual(orderItems(order)[0].files.map((f) => [f.id, f.downloaded]), [[file, 1]]);
 });

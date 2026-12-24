@@ -257,6 +257,8 @@ export const migrations = [
     PRIMARY KEY (order_item_id, file_id)
   ) WITHOUT ROWID;
   `,
+  // Which file a download was, so that picking up a broken one is not counted again.
+  'ALTER TABLE downloads ADD COLUMN file_id INTEGER;',
 ];
 
 ensureDirs();

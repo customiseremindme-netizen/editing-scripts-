@@ -2,11 +2,13 @@ import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { db, stop, base, Browser, makeProduct, makePack, checkout, buy, items, fileOf, row, saveItem, adminBrowser } from './helpers.js';
+import { db, stop, base, Browser, makeProduct, makePack, checkout, buy, items, fileOf, row, saveItem, adminBrowser, nextDay } from './helpers.js';
 // Loaded after the helpers, which point the app at a temporary data folder first.
 const { paths } = await import('../src/config.js');
 const { saveSettings } = await import('../src/settings.js');
 const { purchasable, biggerPack } = await import('../src/services/catalog.js');
+const { findBundle } = await import('../src/services/orders.js');
+const { bundle } = await import('../src/services/bundle.js');
 
 after(stop);
 const cartOf = (b) => (b.jar.get('cart') || '').split('.').filter(Boolean).map(Number);
@@ -58,6 +60,46 @@ test('a pack delivers the files of its own tools and nothing else, one by one or
   ].sort());
   assert.ok(zip.includes(`contents of ${fileOf(a).stored_name}`));
   assert.ok(!zip.includes(`contents of ${fileOf(outsider).stored_name}`));
+});
+
+test('a broken download can carry on, and files are never compressed on the way', async () => {
+  const a = makeProduct(), b = makeProduct();
+  fs.writeFileSync(path.join(paths.files, fileOf(a).stored_name), 'brush '.repeat(40_000));
+  db.run("UPDATE product_files SET original_name = 'brushes.abr' WHERE id = ?", fileOf(a).id);
+  const { line } = await buy([makePack([a, b])]);
+  const link = `${base}/download/${line.download_token}`;
+  const ask = async (url, headers = {}, method = 'GET') => {
+    const res = await fetch(url, { method, headers: { 'accept-encoding': 'gzip, br', ...headers } });
+    return { status: res.status, head: (name) => res.headers.get(name), body: Buffer.from(await res.arrayBuffer()) };
+  };
+  const one = await ask(`${link}/${fileOf(a).id}`);
+  assert.deepEqual(['content-encoding', 'content-length', 'accept-ranges'].map(one.head), [null, '240000', 'bytes']);
+
+  const { body: zip, head } = await ask(link);
+  assert.deepEqual(['content-encoding', 'content-length', 'accept-ranges'].map(head), [null, String(zip.length), 'bytes']);
+  const rest = await ask(link, { range: 'bytes=100000-', 'if-range': head('etag') });
+  assert.deepEqual([rest.status, rest.head('content-range')], [206, `bytes 100000-${zip.length - 1}/${zip.length}`]);
+  assert.ok(rest.body.equals(zip.subarray(100_000)));
+  assert.ok((await ask(link, { range: 'bytes=65530-65545' })).body.equals(zip.subarray(65_530, 65_546)));
+  assert.ok((await ask(link, { range: 'bytes=-22' })).body.equals(zip.subarray(-22)));
+  assert.deepEqual([(await ask(link, { range: `bytes=${zip.length}-` })).status, (await ask(link, {}, 'HEAD')).head('content-length')], [416, String(zip.length)]);
+
+  fs.appendFileSync(path.join(paths.files, fileOf(b).stored_name), ', improved');
+  const changed = await ask(link, { range: 'bytes=100000-', 'if-range': head('etag') });
+  assert.deepEqual([changed.status, changed.body.length], [200, zip.length + 10], 'half an old ZIP is never joined to half a new one');
+});
+
+test('a cancelled ZIP closes the files it was reading', { skip: !fs.existsSync('/proc/self/fd') }, async () => {
+  const a = makeProduct(), b = makeProduct();
+  for (const p of [a, b]) fs.writeFileSync(path.join(paths.files, fileOf(p).stored_name), Buffer.alloc(4_000_000));
+  const { line } = await buy([makePack([a, b])]);
+  const open = () => fs.readdirSync('/proc/self/fd').filter((fd) => { try { return fs.readlinkSync(`/proc/self/fd/${fd}`).startsWith(paths.files); } catch { return false; } }).length;
+  const { stream } = await bundle(findBundle(line.download_token));
+  for (let got = 0; got < 1_000_000;) got += (stream.read() || (await new Promise((r) => { stream.once('readable', r); }), '')).length;
+  assert.equal(open(), 1);
+  stream.destroy();
+  for (let i = 0; open() && i < 100; i++) await new Promise((r) => { setTimeout(r, 20); });
+  assert.equal(open(), 0);
 });
 
 test('a tool that only comes in packs cannot be bought by itself', async () => {
@@ -119,9 +161,9 @@ test('the download limit counts each file by itself', async () => {
   saveSettings({ download_limit: '2' });
   const a = makeProduct(), b = makeProduct();
   const { get, order } = await buy([makePack([a, b])]);
-  assert.deepEqual([await get(fileOf(a)), await get(fileOf(a)), await get(fileOf(a))], [200, 200, 403]);
+  for (const expected of [200, 200, 403]) { assert.equal(await get(fileOf(a)), expected); nextDay(); }
   assert.equal(await get(fileOf(b)), 200, 'the other tool is not used up');
-  assert.deepEqual([await get(), await get(), await get()], [200, 200, 403]);
+  for (const expected of [200, 200, 403]) { assert.equal(await get(), expected, 'the ZIP is counted by itself too'); nextDay(); }
   await (await adminBrowser()).post(`/admin/orders/${order.id}/reset`);
   assert.deepEqual([await get(fileOf(a)), await get()], [200, 200]);
   saveSettings({ download_limit: '10' });

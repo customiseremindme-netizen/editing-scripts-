@@ -241,23 +241,32 @@ export async function refundOrder(orderId) {
 
 /* ---------- Downloads ---------- */
 
-const WHOLE = 0; // stands for "everything in one ZIP" in download_counts
+const WHOLE = 0; // stands for "everything in one ZIP" where a file is counted
+const SAME_DOWNLOAD = 6 * 3600_000;
+
+/**
+ * Whether the same visitor was given the same file in the last few hours. Trying again, carrying on after a dropped
+ * connection and a download manager that opens several connections are all one download. The request does not always
+ * show which it is: a CDN in front of the store asks for the whole file every time.
+ */
+const again = (itemId, fileId, ip) => Boolean(db.get(
+  'SELECT 1 FROM downloads WHERE order_item_id = ? AND file_id = ? AND ip = ? AND created_at > ?', itemId, fileId, ip, new Date(Date.now() - SAME_DOWNLOAD).toISOString()));
 
 /** Checks that a private link may still be used and returns the order line behind it. */
-function openLine(itemToken, fileId) {
+function openLine(itemToken, fileId, ip) {
   const item = db.get(
     `SELECT oi.*, o.status, o.number FROM order_items oi JOIN orders o ON o.id = oi.order_id WHERE oi.download_token = ?`, String(itemToken));
   if (!item) throw new UserError('This download link is not valid.', 404);
   if (item.status !== 'paid') throw new UserError('Downloads are not available for this order.', 403);
   if (item.download_expires_at && item.download_expires_at < now()) throw new UserError('This download link has expired. Contact us and we will renew it.', 403);
   const used = db.get('SELECT n FROM download_counts WHERE order_item_id = ? AND file_id = ?', item.id, fileId)?.n || 0;
-  if (item.download_limit && used >= item.download_limit) throw new UserError('This download has reached its limit. Contact us and we will reset it.', 403);
+  if (item.download_limit && used >= item.download_limit && !again(item.id, fileId, ip)) throw new UserError('This download has reached its limit. Contact us and we will reset it.', 403);
   return item;
 }
 
-export function findDownload(itemToken, fileId) {
+export function findDownload(itemToken, fileId, ip = '') {
   const id = Number(fileId) || -1;
-  const item = openLine(itemToken, id);
+  const item = openLine(itemToken, id, ip);
   const file = db.get(
     'SELECT f.* FROM product_files f JOIN order_item_products x ON x.product_id = f.product_id WHERE f.id = ? AND x.order_item_id = ?', id, item.id);
   if (!file) throw new UserError('That file is no longer available.', 404);
@@ -265,19 +274,21 @@ export function findDownload(itemToken, fileId) {
 }
 
 /** Everything one order line unlocks, for the ZIP. */
-export function findBundle(itemToken) {
-  const { id, order_id: orderId } = openLine(itemToken, WHOLE);
+export function findBundle(itemToken, ip = '') {
+  const { id, order_id: orderId } = openLine(itemToken, WHOLE, ip);
   const item = orderItems(orderId).find((i) => i.id === id);
   if (!item.files.length) throw new UserError('Those files are no longer available.', 404);
   return item;
 }
 
 /** Without a file, this counts the ZIP with everything. */
-export function recordDownload(item, file, ip) {
+export function recordDownload(item, file, ip = '') {
+  const id = file?.id ?? WHOLE;
   db.tx(() => {
+    if (again(item.id, id, ip)) return;
     db.run('UPDATE order_items SET download_count = download_count + 1 WHERE id = ?', item.id);
-    db.run('INSERT INTO download_counts (order_item_id, file_id, n) VALUES (?, ?, 1) ON CONFLICT DO UPDATE SET n = n + 1', item.id, file?.id ?? WHOLE);
-    db.insert('downloads', { order_item_id: item.id, file_name: file?.original_name ?? `${item.title} (everything, ZIP)`, ip: ip || '', created_at: now() });
+    db.run('INSERT INTO download_counts (order_item_id, file_id, n) VALUES (?, ?, 1) ON CONFLICT DO UPDATE SET n = n + 1', item.id, id);
+    db.insert('downloads', { order_item_id: item.id, file_id: id, file_name: file?.original_name ?? `${item.title} (everything, ZIP)`, ip, created_at: now() });
   });
 }
 

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import sharp from 'sharp';
-import { db, stop, base, Browser, makeProduct, makePack, checkout, buyer, items, fileOf, row, saveItem, adminBrowser } from './helpers.js';
+import { db, stop, base, Browser, makeProduct, makePack, checkout, buyer, items, fileOf, row, saveItem, adminBrowser, nextDay } from './helpers.js';
 // Loaded after the helpers, which point the app at a temporary data folder first.
 const { paths } = await import('../src/config.js');
 const { saveSettings } = await import('../src/settings.js');
@@ -77,20 +77,32 @@ test('a single-use coupon works once per customer', async () => {
   assert.match(second.text, /already used this coupon/);
 });
 
-test('downloads stop at the limit, belong to one product and count resumes once', async () => {
+test('downloads stop at the limit and belong to one product', async () => {
   saveSettings({ download_limit: '2' });
   const p = free(), other = makeProduct();
   const { browser, order } = await checkout([p]);
   const link = `/download/${items(order)[0].download_token}`;
-  assert.equal((await browser.get(`${link}/${fileOf(other).id}`)).status, 404, 'cannot reach another product through this link');
-  assert.equal((await browser.get(`${link}/${fileOf(p).id}`)).status, 200);
-  assert.equal((await browser.get(`${link}/${fileOf(p).id}`, { range: 'bytes=5-' })).status, 206);
-  assert.equal(items(order)[0].download_count, 1);
-  assert.equal((await browser.get(`${link}/${fileOf(p).id}`)).status, 200);
-  assert.equal((await browser.get(`${link}/${fileOf(p).id}`)).status, 403);
+  const get = async (product = p) => (await browser.get(`${link}/${fileOf(product).id}`)).status;
+  assert.equal(await get(other), 404, 'cannot reach another product through this link');
+  for (const expected of [200, 200, 403]) { assert.equal(await get(), expected); nextDay(); }
   await (await adminBrowser()).post(`/admin/orders/${order.id}/reset`);
-  assert.equal((await browser.get(`${link}/${fileOf(p).id}`)).status, 200);
+  assert.equal(await get(), 200);
   assert.equal((await browser.get('/download/nope/1')).status, 404);
+});
+
+test('a download that is picked up again or uses several connections counts once', async () => {
+  saveSettings({ download_limit: '2' });
+  const p = free();
+  const { browser, order } = await checkout([p]);
+  const get = async (headers) => (await browser.get(`/download/${items(order)[0].download_token}/${fileOf(p).id}`, headers)).status;
+  const count = () => items(order)[0].download_count;
+  assert.deepEqual(await Promise.all([get(), get({ range: 'bytes=5-' }), get()]), [200, 206, 200]);
+  assert.equal(count(), 1);
+  assert.equal(await get({ 'x-forwarded-for': '198.51.100.7' }), 200);
+  assert.equal(count(), 2, 'someone else with the link is counted');
+  assert.equal(await get({ 'x-forwarded-for': '198.51.100.8' }), 403, 'and the limit holds for the next one');
+  assert.equal(await get({ range: 'bytes=5-' }), 206, 'whoever had started can still finish');
+  saveSettings({ download_limit: '10' });
 });
 
 test('drafts and product files have no public address', async () => {

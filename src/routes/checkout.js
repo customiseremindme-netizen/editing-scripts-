@@ -6,7 +6,7 @@ import { db } from '../db.js';
 import { config, paths } from '../config.js';
 import { settings, STATES, OUTSIDE_INDIA } from '../settings.js';
 import { themeOf } from '../themes.js';
-import { now, clean, oneLine, UserError, email as parseEmail, lines, money, pageOf } from '../util.js';
+import { now, clean, oneLine, UserError, email as parseEmail, lines, money, pageOf, sha256 } from '../util.js';
 import * as catalog from '../services/catalog.js';
 import * as orders from '../services/orders.js';
 import { bundle } from '../services/bundle.js';
@@ -228,26 +228,45 @@ r.post('/order/:token/review', rateLimit({ windowMs: 60 * 60_000, max: 20 }), (r
   res.redirect(303, `/order/${order.token}`);
 });
 
+// Bought files are sent exactly as they are. Compressing them on the way would hide their size and stop a broken download from carrying on.
+const AS_IS = 'private, no-store, no-transform';
+
 r.get('/download/:token/:file', (req, res, next) => {
-  const { item, file } = orders.findDownload(req.params.token, req.params.file);
-  // Browsers and download managers ask again for the rest of a file; only the start counts as a download.
-  const resumed = req.headers.range && !/^bytes=0-/.test(req.headers.range);
-  res.set('Cache-Control', 'private, no-store');
+  const { item, file } = orders.findDownload(req.params.token, req.params.file, req.ip);
+  res.set({ 'Cache-Control': AS_IS, ETag: `"${sha256(file.stored_name).slice(0, 32)}"` });
   res.download(path.join(paths.files, file.stored_name), file.original_name, (err) => {
     if (err && !res.headersSent) next(new UserError('That file could not be read. Please contact us.', 500));
   });
-  if (req.method === 'GET' && !resumed) orders.recordDownload(item, file, req.ip);
+  if (req.method === 'GET') orders.recordDownload(item, file, req.ip);
 });
 
-/** Everything in one order line as a single ZIP, one folder per tool. */
+/** The bytes of a stream from one position up to and including another. */
+async function* between(stream, first, last) {
+  let at = 0;
+  for await (const chunk of stream) {
+    if (at + chunk.length > first) yield chunk.subarray(Math.max(0, first - at), last + 1 - at);
+    at += chunk.length;
+    if (at > last) return;
+  }
+}
+
+/** Everything in one order line as a single ZIP, one folder per tool. A broken download can ask for just the rest. */
 r.get('/download/:token', async (req, res) => {
-  const item = orders.findBundle(req.params.token);
+  const item = orders.findBundle(req.params.token, req.ip);
   const zip = await bundle(item);
-  res.set({ 'Cache-Control': 'private, no-store', 'Content-Length': String(zip.size) });
-  res.attachment(zip.name).type('application/zip');
+  const sameZip = [undefined, zip.tag].includes(req.headers['if-range']);
+  const wanted = sameZip ? req.range(zip.size) : undefined;
+  let first = 0, last = zip.size - 1;
+  res.attachment(zip.name).type('application/zip').set({ 'Cache-Control': AS_IS, 'Accept-Ranges': 'bytes', ETag: zip.tag });
+  if (wanted === -1) { zip.stream.destroy(); return res.status(416).set('Content-Range', `bytes */${zip.size}`).end(); }
+  if (wanted?.length === 1) {
+    [{ start: first, end: last }] = wanted;
+    res.status(206).set('Content-Range', `bytes ${first}-${last}/${zip.size}`);
+  }
+  res.set('Content-Length', String(last - first + 1));
   if (req.method === 'HEAD') { zip.stream.destroy(); return res.end(); }
   orders.recordDownload(item, null, req.ip);
-  pipeline(zip.stream, res, (err) => { if (err && err.code !== 'ERR_STREAM_PREMATURE_CLOSE') console.error('ZIP failed:', err.message); });
+  pipeline(between(zip.stream, first, last), res, (err) => { if (err && err.code !== 'ERR_STREAM_PREMATURE_CLOSE') console.error('ZIP failed:', err.message); });
 });
 
 r.get('/find-order', (req, res) => res.page('store/find-order', { title: 'Find my order', noindex: true }));

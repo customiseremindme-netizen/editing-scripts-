@@ -40,7 +40,7 @@ await new Promise((r) => fake.listen(0, r));
 Object.assign(process.env, {
   NODE_ENV: 'test', DATA_DIR: dataDir, ADMIN_EMAIL: 'owner@example.com', ADMIN_PASSWORD: 'owner-password',
   RAZORPAY_KEY_ID: 'rzp_test_key', RAZORPAY_KEY_SECRET: 'secret', RAZORPAY_WEBHOOK_SECRET: 'hook-secret',
-  RAZORPAY_API_BASE: `http://127.0.0.1:${fake.address().port}`, TEST_PAYMENTS: '', STORE_TIMEZONE: 'Asia/Kolkata',
+  RAZORPAY_API_BASE: `http://127.0.0.1:${fake.address().port}`, TEST_PAYMENTS: '', STORE_TIMEZONE: 'Asia/Kolkata', TRUST_PROXY: '1',
 });
 
 export const { db } = await import('../src/db.js');
@@ -128,6 +128,9 @@ export const reload = (order) => db.get('SELECT * FROM orders WHERE id = ?', ord
 export const items = (order) => db.all('SELECT * FROM order_items WHERE order_id = ? ORDER BY id', order.id);
 export const fileOf = (product) => db.get('SELECT * FROM product_files WHERE product_id = ?', product.id);
 export const row = (id) => db.get('SELECT * FROM products WHERE id = ?', id);
+
+/** Makes every download so far look old, because trying again within a few hours is not counted. */
+export const nextDay = () => db.run("UPDATE downloads SET created_at = '2026-01-01T00:00:00.000Z'");
 
 /** Buys and pays, and returns a way to try the order's download links. */
 export async function buy(products, options) {

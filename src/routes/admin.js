@@ -360,6 +360,7 @@ r.post('/files/:id/delete', async (req, res) => {
 });
 r.get('/files/:id/download', (req, res) => {
   const f = find('product_files', req.params.id);
+  res.set('Cache-Control', 'private, no-store, no-transform');
   res.download(path.join(paths.files, f.stored_name), f.original_name);
 });
 r.post('/samples/remove', async (req, res) => {
