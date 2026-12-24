@@ -31,6 +31,9 @@ export function createApp() {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', config.trustProxy);
+  // The cart and sign-in only work over https, so someone who typed the address without it is sent on.
+  app.use((req, res, next) => (config.https && req.get('x-forwarded-proto') === 'http' && ['GET', 'HEAD'].includes(req.method)
+    ? res.redirect(301, config.baseUrl + req.originalUrl) : next()));
   app.set('views', path.join(ROOT, 'views'));
   app.set('view engine', 'ejs');
   if (config.production) app.enable('view cache');

@@ -113,6 +113,18 @@ test('a temporary address stays out of search engines', async () => {
   } finally { config.temporary = false; }
 });
 
+test('a visitor on plain http is sent to the secure address', async () => {
+  const get = async (proto) => { const res = await fetch(`${base}/packs?a=1`, { redirect: 'manual', headers: proto && { 'x-forwarded-proto': proto } }); return [res.status, res.headers.get('location')]; };
+  const { baseUrl } = config;
+  assert.deepEqual(await get('http'), [200, null], 'nothing changes on a store without https');
+  Object.assign(config, { https: true, baseUrl: 'https://store.example' });
+  try {
+    assert.deepEqual(await get('http'), [301, 'https://store.example/packs?a=1']);
+    assert.deepEqual(await get('https'), [200, null]);
+    assert.deepEqual(await get(), [200, null], 'and it can never go round in circles');
+  } finally { Object.assign(config, { https: false, baseUrl }); }
+});
+
 test('a setting saved by another copy of the app shows up at once', () => {
   const before = settings().store_name;
   const elsewhere = new DatabaseSync(paths.db);
