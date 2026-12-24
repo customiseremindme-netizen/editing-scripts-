@@ -111,8 +111,10 @@ export function pickSome(tools, n = PILE) {
   for (let i = 0; chosen.size < n; i++) for (const kind of kinds) if (kind[i] && chosen.size < n) chosen.add(kind[i]);
   return tools.filter((t) => chosen.has(t));
 }
-/** Words for a buy button: "Get the Design Pack", but "Get Everything", and nothing too long. */
-export const getIt = ({ title }) => (title.length > 26 ? 'Get this pack' : `Get ${/(pack|kit|bundle|box|set|suite|collection|library)$/i.test(title) && !/^the /i.test(title) ? 'the ' : ''}${title}`);
+/** A pack's name inside a sentence: "the Design Pack", but just "Everything". */
+export const named = (title) => (/(pack|kit|bundle|box|set|suite|collection|library)$/i.test(title) && !/^the /i.test(title) ? `the ${title}` : title);
+/** Words for a buy button, never too long for it. */
+export const getIt = ({ title }) => (title.length > 26 ? 'Get this pack' : `Get ${named(title)}`);
 export const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /** Turns a YouTube or Vimeo link into its privacy-friendly embed address. */

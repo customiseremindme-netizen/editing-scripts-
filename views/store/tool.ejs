@@ -21,7 +21,7 @@
   </div>
 </div>
 <% if (more.length) { %><section class="sec" style="background:var(--bg2)"><div class="wrap">
-  <div class="top" data-in><h2>Also in the <%= best.title %></h2></div>
+  <div class="top" data-in><h2>Also in <%= named(best.title) %></h2></div>
   <div class="spines"><% more.slice(0, 8).forEach((t, i) => { %><%- include('_spine', { t, i }) %><% }) %></div>
 </div></section><% } %>
 <% const offer = onSale ? p : best; %>

@@ -246,3 +246,19 @@ test('store colours can be changed, and only to a theme that exists', async () =
   assert.doesNotMatch(await home(), /"><script>"/);
   assert.match(await home(), /<html[^>]+style="--bg:#[0-9a-f]{6};/);
 });
+
+test('pictures of a big pack show every kind of tool, and buttons read well for any name', async () => {
+  const { pickSome, named, getIt, PILE } = await import('../src/util.js');
+  const tools = Array.from({ length: 24 }, (_, i) => ({ id: i, category_slug: ['illustrator', 'photoshop', 'excel'][Math.floor(i / 8)] }));
+  const some = pickSome(tools);
+  assert.equal(some.length, PILE);
+  assert.deepEqual([...new Set(some.map((t) => t.category_slug))], ['illustrator', 'photoshop', 'excel'], 'every kind, in the usual order');
+  assert.deepEqual(pickSome(tools.slice(0, 3)), tools.slice(0, 3), 'a small pack shows everything');
+  assert.deepEqual(pickSome([]), []);
+
+  assert.equal(named('Design Pack'), 'the Design Pack');
+  assert.equal(named('Everything'), 'Everything');
+  assert.equal(named('The Office Kit'), 'The Office Kit');
+  assert.equal(getIt({ title: 'Design Pack' }), 'Get the Design Pack');
+  assert.equal(getIt({ title: 'Small Business Starter Pack With A Long Name' }), 'Get this pack');
+});
