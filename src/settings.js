@@ -37,15 +37,20 @@ export const defaults = {
   notify_email: '',
 };
 
-let cached = null;
+let cached = null, seen = 0;
 
 export function settings() {
-  if (!cached) {
+  // This number changes when another copy of the app has written to the database.
+  const { data_version: version } = db.get('PRAGMA data_version');
+  if (!cached || version !== seen) {
     cached = { ...defaults };
     for (const { key, value } of db.all('SELECT key, value FROM settings')) cached[key] = value;
+    seen = version;
   }
   return cached;
 }
+
+export const forgetSettings = () => { cached = null; };
 
 export function saveSettings(values) {
   db.tx(() => {
@@ -54,7 +59,7 @@ export function saveSettings(values) {
       db.run('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', key, String(value));
     }
   });
-  cached = null;
+  forgetSettings();
 }
 
 export const STATES = [

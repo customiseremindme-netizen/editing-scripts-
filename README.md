@@ -38,10 +38,17 @@ Open <http://localhost:3000> for the store and <http://localhost:3000/admin> for
 
 The store needs a host that runs Node.js apps, such as Hostinger web or cloud hosting, or a VPS. The entry file is `server.js`, there is no build step, and the app type is Express.
 
-1. Create a folder for the store's data **outside the app folder**, for example `/home/your-user/store-data`. Orders, customers and tool files live there. If it sits inside the app folder, a new deploy can erase it.
-2. Set the environment variables from [`.env.example`](.env.example) in your hosting panel. Never put real keys in this repository.
-3. Deploy, open `/admin`, and work through the "Before you open the store" list.
-4. Change the admin password in **Settings**, then remove `ADMIN_PASSWORD` from the environment variables.
+1. Set the environment variables from [`.env.example`](.env.example) in your hosting panel. Never put real keys in this repository.
+   - `DATA_DIR` is where orders, customers and tool files live. Use a folder **outside the app folder**, for example `/home/your-user/store-data`. A new deploy replaces the app folder. The store creates the folder itself.
+   - `SETUP_KEY` is a long random text. It lets you choose your own sign-in in the next step.
+2. Deploy, then open `https://your-domain/admin/setup/YOUR-SETUP-KEY` and choose your email and password. The link works once.
+3. Work through the "Before you open the store" list on the dashboard.
+
+Lost the password? Put a new `SETUP_KEY` in the hosting panel and open the link with that key.
+
+When you move to another domain, change `BASE_URL` too. Links in emails and on invoices start with it. While the store runs on a free `hostingersite.com` address, search engines are asked to skip it.
+
+Tool files are uploaded in small pieces, so a host that stops long requests (Hostinger does after 120 seconds) cannot cut off a big one.
 
 Start the live store with an empty data folder. Test orders use up invoice numbers and count in the revenue chart.
 

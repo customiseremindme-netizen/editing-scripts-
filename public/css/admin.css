@@ -95,7 +95,7 @@ input:not([type=checkbox],[type=radio],[type=file],[type=hidden]),select,textare
 input:hover,select:hover,textarea:hover{border-color:var(--ink)}textarea{line-height:1.45;resize:vertical;field-sizing:content;min-height:calc(3lh + 21px);max-height:70vh}textarea[rows="2"]{min-height:calc(2lh + 21px)}textarea[rows="7"],textarea[rows="9"]{min-height:calc(6lh + 21px)}textarea[rows="22"]{min-height:calc(14lh + 21px)}
 ::placeholder{color:var(--ink-mute);opacity:.85}
 .form>label,.cols>label,.stack-form label,.signin label,.form fieldset,.reveal label{display:block;margin-bottom:16px;font-weight:650}
-.form label>input:not([type=checkbox]),.form label>select,.form label>textarea,.stack-form label>input,.signin label>input{display:block;width:100%!important;margin-top:6px;font-weight:400}
+.form label>input:not([type=checkbox]),.form label>select,.form label>textarea,.stack-form label>input,.signin label>input:not([type=checkbox]){display:block;width:100%!important;margin-top:6px;font-weight:400}
 .form label small,.hint{display:block;margin-top:6px;color:var(--ink-mute);font-size:15px;font-weight:400;line-height:1.4}
 .form legend{margin-bottom:10px;padding:0;font-weight:650}
 .card>.cols:last-child{margin-bottom:-16px}.cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 16px;align-items:start}.cols.three{grid-template-columns:repeat(3,minmax(0,1fr))}.cols.wide-first{grid-template-columns:minmax(0,1fr) 170px}
@@ -114,7 +114,7 @@ details>summary{cursor:pointer}
 @supports(interpolate-size:allow-keywords){:root{interpolate-size:allow-keywords}.fold::details-content{height:0;overflow:clip;transition:height .4s var(--ease),content-visibility .4s allow-discrete}.fold[open]::details-content{height:auto}}
 .reveal{display:grid;grid-template-rows:0fr;visibility:hidden;transition:grid-template-rows .35s var(--ease),visibility .35s}.reveal>div{overflow:hidden}.reveal .cols{padding:14px 2px 0}
 .form:has([name=sell_alone]:checked) .reveal{grid-template-rows:1fr;visibility:visible}
-.signin{width:min(410px,100%);margin:0;padding:32px}.signin .logo{margin-bottom:22px;font-size:28px}.signin .btn{margin:4px 0 16px}
+.signin{width:min(410px,100%);margin:0;padding:32px}.signin .logo{margin-bottom:22px;font-size:28px}.signin h1:not(.vh){margin-bottom:8px;font-size:27px}.signin p.muted{margin-bottom:20px}.signin .btn{margin:4px 0 16px}.signin .btn:last-child{margin-bottom:0}
 
 /* Choosing the files */
 .drop{position:relative;display:block!important;padding:22px;border:2px dashed var(--field);border-radius:14px;text-align:center;transition:border-color .2s,background .2s}

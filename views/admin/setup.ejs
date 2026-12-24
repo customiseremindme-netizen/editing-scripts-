@@ -1,0 +1,10 @@
+<form class="card signin" method="post">
+  <span class="logo"><%- include('../partials/logo') %><%= store.store_name %></span>
+  <h1>Choose your sign-in</h1>
+  <p class="muted">You will run the store with this email and password. This page works once.</p>
+  <% if (error) { %><p class="notice error" role="alert"><%= error %></p><% } %>
+  <label>Email<input type="email" name="email" value="<%= email %>" autocomplete="username" required autofocus></label>
+  <label>Password<input type="password" name="password" autocomplete="new-password" minlength="8" required></label>
+  <label class="check"><input type="checkbox" data-show="password">Show password</label>
+  <button class="btn primary wide">Open my dashboard</button>
+</form>

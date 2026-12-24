@@ -45,6 +45,7 @@
     b.timer = setTimeout(() => { label.textContent = b.dataset.was; }, 1800);
   });
   document.addEventListener('focusin', (e) => { if (e.target.matches('.link input')) e.target.select(); });
+  for (const c of $$('[data-show]')) c.addEventListener('change', () => { c.form.elements[c.dataset.show].type = c.checked ? 'text' : 'password'; });
 
   // One click, one request.
   document.addEventListener('submit', (e) => {
@@ -110,48 +111,105 @@
 
   const form = $('#editor');
   if (form) {
-    const bar = $('#savebar'), say = $('span', bar), send = $('button', bar);
+    const bar = $('#savebar'), say = $('span', bar);
     let dirty = false, busy = false;
     const touch = (e) => { e.target.removeAttribute('aria-invalid'); if (busy) return; dirty = true; bar.classList.remove('bad'); say.textContent = 'You have unsaved changes'; bar.classList.add('show'); };
     form.addEventListener('input', touch);
     form.addEventListener('change', touch);
     addEventListener('beforeunload', (e) => { if (dirty) e.preventDefault(); });
 
-    // Sent in the background, so big uploads show their progress and a mistake never empties the form.
-    form.addEventListener('submit', (e) => {
+    const MB = 1048576;
+    let sent = new WeakMap(), piece = MB;
+
+    /** Sends something and gives back the JSON answer. `retry` on an error means it never properly arrived. */
+    const call = (url, body, moved) => new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      const fail = (text, more) => reject(Object.assign(new Error(text), more));
+      const dropped = () => fail('The connection dropped before everything was sent. Save again to carry on from there.', { retry: true });
+      xhr.open('POST', url);
+      xhr.setRequestHeader('X-Save', '1');
+      xhr.responseType = 'json';
+      xhr.timeout = 115_000;
+      if (moved) xhr.upload.onprogress = (p) => moved(p.loaded);
+      xhr.onload = () => {
+        const out = xhr.response;
+        if (xhr.status < 400 && out && !out.error) resolve(out);
+        else if (xhr.responseURL.includes('/login')) fail('You were signed out. Sign in again in another tab, then save here.');
+        else if (out?.error) fail(out.error, { field: out.field, again: out.again, retry: xhr.status >= 500 });
+        else dropped();
+      };
+      xhr.onerror = dropped;
+      xhr.ontimeout = dropped;
+      xhr.send(body);
+    });
+
+    // Files go first and in pieces, so a slow line or a host with a time limit cannot cut off a big one.
+    // What has arrived is remembered, so saving again carries on instead of starting over.
+    const newId = () => [...crypto.getRandomValues(new Uint8Array(16))].map((n) => n.toString(16).padStart(2, '0')).join('');
+    const upload = async (file, moved) => {
+      if (!sent.has(file)) sent.set(file, { id: newId(), at: 0, done: false });
+      const s = sent.get(file);
+      let tries = 0;
+      while (!s.done) {
+        const part = file.slice(s.at, s.at + piece), began = Date.now();
+        try {
+          await call(`/admin/uploads/${s.id}?at=${s.at}`, part, (n) => moved(s.at + n));
+          s.at += part.size;
+          s.done = s.at >= file.size;
+          tries = 0;
+          if (Date.now() - began < 8000) piece = Math.min(piece * 2, 16 * MB);
+        } catch (err) {
+          tries++;
+          if (!err.retry || tries > 5) throw err;
+          piece = Math.max(piece / 2, MB / 4);
+          await new Promise((r) => { setTimeout(r, tries * 1500); });
+        }
+      }
+      return { id: s.id, name: file.name, size: file.size };
+    };
+
+    // Saved in the background, so big uploads show their progress and a mistake never empties the form.
+    form.addEventListener('submit', async (e) => {
       e.preventDefault();
       if (busy) return;
       busy = true;
       const buttons = $$('button:not([type=button])', form);
-      const xhr = new XMLHttpRequest();
-      const stop = (text, field) => {
-        busy = false;
-        buttons.forEach((b) => { b.disabled = false; });
-        bar.style.setProperty('--p', 0);
-        bar.classList.add('show', 'bad');
-        say.textContent = text;
-        const el = field && form.elements[field];
-        if (el) { el.setAttribute('aria-invalid', 'true'); el.focus({ preventScroll: true }); el.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
-      };
       const data = new FormData(form);
+      const chosen = ['files', 'images'].map((name) => [name, data.getAll(name).filter((f) => f.name)]);
+      const total = chosen.flatMap(([, list]) => list).reduce((n, f) => n + f.size, 0);
+      let before = 0;
+      const moved = (n) => {
+        if (total < 400_000) return;
+        const p = Math.min(1, (before + n) / total);
+        bar.style.setProperty('--p', p);
+        say.textContent = p < 1 ? `Uploading, ${Math.floor(p * 100)}%` : 'Uploaded, saving';
+      };
       buttons.forEach((b) => { b.disabled = true; });
       bar.classList.remove('bad');
       bar.classList.add('show');
       say.textContent = 'Saving';
-      xhr.upload.onprogress = (p) => {
-        if (!p.lengthComputable || p.total < 400_000) return;
-        bar.style.setProperty('--p', p.loaded / p.total);
-        say.textContent = p.loaded < p.total ? `Uploading, ${Math.round((p.loaded / p.total) * 100)}%` : 'Uploaded, saving';
-      };
-      xhr.onload = () => {
-        if (xhr.response?.to) { dirty = false; location.assign(xhr.response.to); return; }
-        stop(xhr.response?.error || (xhr.responseURL.includes('/login') ? 'You were signed out. Sign in again in another tab, then save here.' : 'That was not saved. Please try again.'), xhr.response?.field);
-      };
-      xhr.onerror = () => stop('The connection dropped before everything was sent. Please try again.');
-      xhr.open('POST', form.getAttribute('action'));
-      xhr.setRequestHeader('X-Save', '1');
-      xhr.responseType = 'json';
-      xhr.send(data);
+      try {
+        const ready = {};
+        for (const [name, list] of chosen) {
+          data.delete(name);
+          ready[name] = [];
+          for (const f of list) { ready[name].push(await upload(f, moved)); before += f.size; }
+        }
+        moved(0);
+        data.set('sent', JSON.stringify(ready));
+        const { to } = await call(form.getAttribute('action'), data);
+        dirty = false;
+        location.assign(to);
+      } catch (err) {
+        if (err.again) sent = new WeakMap();
+        busy = false;
+        buttons.forEach((b) => { b.disabled = false; });
+        bar.style.setProperty('--p', 0);
+        bar.classList.add('show', 'bad');
+        say.textContent = err.message;
+        const el = err.field && form.elements[err.field];
+        if (el) { el.setAttribute('aria-invalid', 'true'); el.focus({ preventScroll: true }); el.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+      }
     });
 
     // The pile of boxes follows the tools you tick.

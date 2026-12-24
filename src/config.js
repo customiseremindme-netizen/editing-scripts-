@@ -28,6 +28,12 @@ export const config = {
   timezone: env.STORE_TIMEZONE || 'Asia/Kolkata',
   maxUploadMb: int(env.MAX_UPLOAD_MB, 500),
   admin: { email: env.ADMIN_EMAIL || '', password: env.ADMIN_PASSWORD || '' },
+  // Opens /admin/setup/<key>, where the owner chooses their own sign-in. Each key works once.
+  setupKey: env.SETUP_KEY || '',
+  // Fills a new, empty store with the sample packs on its first start.
+  samples: bool(env.SAMPLES, false),
+  // The free address a host hands out. Search engines are asked to skip it, so it never competes with the real one.
+  temporary: /\.hostingersite\.com$/i.test(baseUrl),
   razorpay: {
     keyId: env.RAZORPAY_KEY_ID || '',
     keySecret: env.RAZORPAY_KEY_SECRET || '',

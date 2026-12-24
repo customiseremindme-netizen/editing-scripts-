@@ -5,11 +5,12 @@ import multer from 'multer';
 import { db } from '../db.js';
 import { config, paths } from '../config.js';
 import * as auth from '../auth.js';
-import { settings, saveSettings, defaults, STATES, OUTSIDE_INDIA } from '../settings.js';
+import { settings, saveSettings, forgetSettings, defaults, STATES, OUTSIDE_INDIA } from '../settings.js';
 import { THEMES } from '../themes.js';
 import * as u from '../util.js';
 import * as catalog from '../services/catalog.js';
 import * as orders from '../services/orders.js';
+import { takePiece, finishedUploads } from '../services/uploads.js';
 import { overview, todo, dayStart } from '../services/reports.js';
 import { razorpayReady } from '../services/razorpay.js';
 import { smtpReady, sendMail } from '../mailer.js';
@@ -22,8 +23,9 @@ const PER_PAGE = 50;
 
 /* ---------- Sign in ---------- */
 
+const signInLimit = rateLimit({ windowMs: 15 * 60_000, max: 10 });
 r.get('/login', (req, res) => res.page('admin/login', { layout: 'admin/bare', title: 'Admin sign in', next: auth.safeNext(req.query.next, ''), error: '', email: '' }));
-r.post('/login', rateLimit({ windowMs: 15 * 60_000, max: 10 }), async (req, res) => {
+r.post('/login', signInLimit, async (req, res) => {
   try {
     const user = await auth.checkLogin(req.body.email, req.body.password, 'admin');
     auth.startSession(res, user, 'admin');
@@ -31,6 +33,29 @@ r.post('/login', rateLimit({ windowMs: 15 * 60_000, max: 10 }), async (req, res)
   } catch (err) {
     if (!err.expose) throw err;
     res.status(err.status).page('admin/login', { layout: 'admin/bare', title: 'Admin sign in', next: auth.safeNext(req.body.next, ''), error: err.message, email: req.body.email });
+  }
+});
+
+/* The owner's first sign-in. Each SETUP_KEY opens this page once, so a new key also lets back in an owner who lost the password. */
+const setupPage = (res, extra = {}) => res.page('admin/setup', { layout: 'admin/bare', title: 'Choose your sign-in', error: '', email: '', ...extra });
+r.use('/setup/:key', (req, res, next) => {
+  const key = u.sha256(req.params.key);
+  if (config.setupKey.length >= 24 && key === u.sha256(config.setupKey) && key !== settings()._setup_used) return next();
+  res.flash('error', 'That setup link has been used or is not right. Sign in here instead.');
+  res.redirect(303, '/admin/login');
+});
+r.get('/setup/:key', (req, res) => setupPage(res));
+r.post('/setup/:key', signInLimit, async (req, res) => {
+  try {
+    const user = await auth.makeAdmin(req.body.email, req.body.password);
+    db.run("INSERT INTO settings (key, value) VALUES ('_setup_used', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", u.sha256(req.params.key));
+    forgetSettings();
+    auth.startSession(res, user, 'admin');
+    done(res, '/admin', 'Welcome. This is where you run the store.');
+  } catch (err) {
+    if (!err.expose) throw err;
+    res.status(err.status);
+    setupPage(res, { error: err.message, email: req.body.email });
   }
 });
 
@@ -63,6 +88,7 @@ r.get('/', (req, res) => {
       { ok: razorpayReady() || (settings().upi_enabled === '1' && settings().upi_id), text: 'Take payments', hint: 'Add Razorpay keys or turn on direct UPI.', href: '/admin/settings#payments' },
       { ok: smtpReady(), text: 'Send email', hint: 'Add SMTP details so buyers get their download links by email.', href: '/admin/settings#email' },
       { ok: Boolean(settings().support_email), text: 'Add a support email', hint: 'It is shown on the site and on invoices.', href: '/admin/settings#store' },
+      { ok: !config.temporary, text: 'Connect your own domain', hint: 'This is a temporary address. Search engines are asked to skip it.', href: 'https://hpanel.hostinger.com/websites' },
       { ok: res.locals.todo.samples === 0 && res.locals.todo.packs > 0, text: res.locals.todo.samples ? 'Replace the samples' : 'Publish your first pack', hint: 'Add your own tools, put them in packs, then remove the samples.', href: '/admin/packs' },
     ],
   });
@@ -239,16 +265,31 @@ function readForm(kind, b, existing) {
   return row;
 }
 
+/* The editor sends its files here first, piece by piece, and names them in the form it saves. */
+r.post('/uploads/:id', async (req, res) => {
+  try {
+    await takePiece(req.params.id, Number(req.query.at), req);
+    res.json({ ok: true });
+  } catch (err) {
+    if (!req.complete && !err.expose) return res.destroy(); // the connection dropped, and the editor sends that piece again
+    throw err;
+  }
+});
+
 async function saveItem(kind, req, res) {
   // The editor saves in the background and asks for JSON, which keeps chosen files on screen when something is wrong.
   const quiet = Boolean(req.get('x-save'));
   const leave = (to) => (quiet ? res.json({ to }) : res.redirect(303, to));
-  const uploads = [...(req.files?.images || []), ...(req.files?.files || [])];
+  const files = req.files?.files || [], images = req.files?.images || [];
+  let saved = false;
   const isNew = req.params.id === 'new';
   const existing = isNew ? { ...blank, kind } : find('products', req.params.id);
   if (existing.kind !== kind) throw new UserError('That item was not found.', 404);
   const b = req.body, picked = ids(kind === 'pack' ? b.tools : b.packs);
   try {
+    const early = await finishedUploads(b.sent);
+    files.push(...early.files);
+    images.push(...early.images);
     const row = readForm(kind, b, existing);
     const wanted = ['draft', 'published', 'archived'].includes(b.status) ? b.status : 'draft';
     const id = isNew ? db.insert('products', { ...row, status: 'draft', created_at: now() }) : existing.id;
@@ -256,10 +297,11 @@ async function saveItem(kind, req, res) {
     if (row.featured) db.run("UPDATE products SET featured = 0 WHERE kind = 'pack' AND id != ?", id); // only one pack leads the store
     // From here on it is saved, so later problems return to its page instead of losing the text.
     const back = editorOf({ kind, id });
+    saved = true;
     try {
       catalog.setPackItems(kind === 'pack' ? { packId: id } : { toolId: id }, picked);
-      for (const f of req.files?.files || []) await catalog.addFile(id, f.path, f.originalname);
-      for (const f of req.files?.images || []) await catalog.addImage(id, f.path, row.title);
+      for (const f of files) await catalog.addFile(id, f.path, f.originalname);
+      for (const f of images) await catalog.addImage(id, f.path, row.title);
       if (wanted === 'published' && !catalog.deliverable({ id, kind })) {
         db.update('products', id, { status: 'draft' });
         throw new UserError(kind === 'pack' ? 'Saved as a draft. Put at least one published tool in the pack first, or buyers would get nothing.' : 'Saved as a draft. Add at least one download file before publishing, or buyers would get nothing.');
@@ -276,12 +318,13 @@ async function saveItem(kind, req, res) {
   } catch (err) {
     if (!err.expose) throw err;
     res.status(400);
-    if (quiet) return res.json({ error: err.message, field: err.field });
+    if (quiet) return res.json({ error: err.message, field: err.field, again: err.again });
     const typed = { ...existing, ...b, id: existing.id, kind, category_id: Number(b.category_id) || null };
     for (const key of ['featured', 'share_new', 'sell_alone']) typed[key] = on(b[key]);
     editForm(res, typed, { error: err.message, chosen: picked, priceText: b.price, compareText: b.compare_price });
   } finally {
-    await Promise.all(uploads.map((f) => fs.rm(f.path, { force: true })));
+    // After a mistake in the form, files that came in pieces wait for the next try, so they are not sent twice.
+    await Promise.all([...files, ...images].filter((f) => saved || !f.inPieces).map((f) => fs.rm(f.path, { force: true })));
   }
 }
 

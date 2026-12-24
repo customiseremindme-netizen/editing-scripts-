@@ -261,7 +261,7 @@ export const migrations = [
 
 ensureDirs();
 const conn = new DatabaseSync(paths.db);
-conn.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
+conn.exec('PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
 
 const cache = new Map();
 const prepare = (sql) => {
@@ -305,12 +305,14 @@ export const db = {
   close: () => conn.close(),
 };
 
+/** The version is read inside the lock, because during a deploy two copies of the app can start at once. */
 export function migrate() {
-  const { user_version: current } = conn.prepare('PRAGMA user_version').get();
-  for (let v = current; v < migrations.length; v++) {
-    db.tx(() => {
-      conn.exec(migrations[v]);
-      conn.exec(`PRAGMA user_version = ${v + 1}`);
-    });
-  }
+  const step = () => {
+    const { user_version: v } = conn.prepare('PRAGMA user_version').get();
+    if (v >= migrations.length) return false;
+    conn.exec(migrations[v]);
+    conn.exec(`PRAGMA user_version = ${v + 1}`);
+    return true;
+  };
+  while (db.tx(step));
 }

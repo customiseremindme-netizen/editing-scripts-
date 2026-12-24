@@ -81,7 +81,7 @@ export function requireCustomer(req, res, next) {
 export function requireAdmin(req, res, next) {
   const user = sessionUser(req, 'admin');
   if (!user || user.role !== 'admin') {
-    if (req.method !== 'GET') return res.redirect('/admin/login');
+    if (req.method !== 'GET') return res.redirect(303, '/admin/login');
     return res.redirect(`/admin/login?next=${encodeURIComponent(req.originalUrl)}`);
   }
   req.admin = user;
@@ -108,6 +108,16 @@ export async function createUser({ email, password, name = '', phone = '', role 
     role, email_verified_at: verified ? now() : null, created_at: now(),
   });
   return db.get('SELECT * FROM users WHERE id = ?', id);
+}
+
+/** Creates an admin, or gives the account with that email admin rights and the new password. */
+export async function makeAdmin(emailInput, password) {
+  const address = parseEmail(emailInput);
+  const existing = db.get('SELECT * FROM users WHERE email = ?', address);
+  if (!existing) return createUser({ email: address, password, name: 'Admin', role: 'admin', verified: true });
+  db.update('users', existing.id, { role: 'admin', blocked: 0, password_hash: await hashPassword(password) });
+  endAllSessions(existing.id);
+  return db.get('SELECT * FROM users WHERE id = ?', existing.id);
 }
 
 export function issueEmailToken(userId, purpose) {

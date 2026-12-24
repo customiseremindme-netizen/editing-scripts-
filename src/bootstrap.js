@@ -107,20 +107,23 @@ Contact us to see, correct or delete your information. We have to keep invoices 
 
 export async function bootstrap() {
   migrate();
-  if (!db.get("SELECT 1 FROM settings WHERE key = '_installed'")) {
-    db.tx(() => {
-      CATEGORIES.forEach(([name, slug, description], i) => db.insert('categories', { name, slug, description, sort: i + 1 }));
-      FAQS.forEach(([question, answer], i) => db.insert('faqs', { question, answer, sort: i + 1 }));
-      PAGES.forEach(([title, slug, body], i) => db.insert('pages', { title, slug, body, sort: i + 1, updated_at: now() }));
-      db.insert('settings', { key: '_installed', value: now() });
-    });
-  }
+  const isNew = db.tx(() => {
+    if (db.get("SELECT 1 FROM settings WHERE key = '_installed'")) return false;
+    CATEGORIES.forEach(([name, slug, description], i) => db.insert('categories', { name, slug, description, sort: i + 1 }));
+    FAQS.forEach(([question, answer], i) => db.insert('faqs', { question, answer, sort: i + 1 }));
+    PAGES.forEach(([title, slug, body], i) => db.insert('pages', { title, slug, body, sort: i + 1, updated_at: now() }));
+    db.insert('settings', { key: '_installed', value: now() });
+    return true;
+  });
+  if (isNew && config.samples) await (await import('./samples.js')).addSamples();
   if (!db.get("SELECT 1 FROM users WHERE role = 'admin'")) {
     if (config.admin.email && config.admin.password) {
       await createUser({ ...config.admin, name: 'Admin', role: 'admin', verified: true });
       console.log(`Admin account created for ${config.admin.email}. Sign in at ${config.baseUrl}/admin`);
     } else {
-      console.warn('No admin account yet. Set ADMIN_EMAIL and ADMIN_PASSWORD and restart, or run: npm run create-admin');
+      console.warn(config.setupKey
+        ? 'No admin account yet. Open /admin/setup/ followed by your SETUP_KEY to choose a sign-in.'
+        : 'No admin account yet. Set SETUP_KEY, or ADMIN_EMAIL and ADMIN_PASSWORD, and restart. Or run: npm run create-admin');
     }
   }
 }
