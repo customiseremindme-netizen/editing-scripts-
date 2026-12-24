@@ -102,6 +102,17 @@ export const pageOf = (p) => `/${p.kind}/${p.slug}`;
 export const tone = (p) => `c${p.tone ? ((p.tone - 1) % 6) + 1 : 0}`;
 /** Small sideways offsets, so a pile of boxes looks stacked by hand. */
 export const nudge = (i) => [0, 9, -6, 5, -9, 4, -4, 7, -3][i % 9];
+/** How many boxes a picture of a pack shows at most. */
+export const PILE = 10;
+/** Some of the tools with every kind among them, in their usual order, for places that cannot show them all. */
+export function pickSome(tools, n = PILE) {
+  if (tools.length <= n) return tools;
+  const kinds = [...Map.groupBy(tools, (t) => t.category_slug).values()], chosen = new Set();
+  for (let i = 0; chosen.size < n; i++) for (const kind of kinds) if (kind[i] && chosen.size < n) chosen.add(kind[i]);
+  return tools.filter((t) => chosen.has(t));
+}
+/** Words for a buy button: "Get the Design Pack", but "Get Everything", and nothing too long. */
+export const getIt = ({ title }) => (title.length > 26 ? 'Get this pack' : `Get ${/(pack|kit|bundle|box|set|suite|collection|library)$/i.test(title) && !/^the /i.test(title) ? 'the ' : ''}${title}`);
 export const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /** Turns a YouTube or Vimeo link into its privacy-friendly embed address. */

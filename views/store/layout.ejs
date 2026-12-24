@@ -16,7 +16,7 @@ const here = (p) => (path === p || path.startsWith(`${p}/`) ? ' aria-current="pa
 <meta name="theme-color" content="<%= themeOf(store.theme).bg %>">
 <link rel="icon" href="/favicon.svg?<%= store.theme %>" type="image/svg+xml">
 <link rel="preload" href="/assets/fonts/anek-latin.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/assets/fonts/anek-rupee.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="<%= asset('css/fonts.css') %>"><link rel="stylesheet" href="<%= asset('css/store.css') %>">
+<style>@media (prefers-reduced-motion:no-preference){@view-transition{navigation:auto}}</style><link rel="stylesheet" href="<%= asset('css/fonts.css') %>"><link rel="stylesheet" href="<%= asset('css/store.css') %>">
 <script src="<%= asset('js/store.js') %>" defer></script>
 <% if (locals.gateway) { %><script src="https://checkout.razorpay.com/v1/checkout.js" defer></script><% } %>
 <% if (locals.ld) { %><script type="application/ld+json"><%- json(ld) %></script><% } %>
@@ -34,7 +34,7 @@ const here = (p) => (path === p || path.startsWith(`${p}/`) ? ' aria-current="pa
     <% if (headline && !quiet && path !== pageOf(headline)) { %><a class="btn sm<%= path === '/' ? ' later' : '' %>" href="/buy/<%= headline.slug %>" data-pick="href">Get the pack <b data-pick="price"><%= headline.price ? money(headline.price) : 'Free' %></b></a><% } %>
     <a class="ib" href="<%= user ? '/account' : '/login' %>" aria-label="<%= user ? 'Your account' : 'Sign in' %>"><%- include('../partials/icon', { name: 'user', size: 23 }) %></a>
     <% if (cartCount) { %><a class="ib" href="/cart" aria-label="Cart, <%= plural(cartCount, 'item') %>"><%- include('../partials/icon', { name: 'cart', size: 24 }) %><em><%= cartCount %></em></a><% } %>
-    <button class="ib" id="menu" aria-label="Menu" aria-expanded="false" aria-controls="nav"><%- include('../partials/icon', { name: 'menu', size: 25 }) %></button>
+    <button class="ib" id="menu" aria-label="Menu" aria-expanded="false" aria-controls="nav"><%- include('../partials/icon', { name: 'menu', size: 25 }) %><%- include('../partials/icon', { name: 'close', size: 25 }) %></button>
   </div>
 </div></header>
 <% if (flash) { %><div class="wrap flash"><p class="note <%= flash.type === 'error' ? 'error' : '' %>" role="status"><%= flash.text %></p></div><% } %>

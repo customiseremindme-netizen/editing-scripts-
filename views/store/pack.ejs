@@ -20,7 +20,7 @@
   <div class="top" data-in><h2><%= plural(p.tools.length, 'tool') %> in this pack</h2><p class="lead">Open any tool to see what it does.<% if (p.share_new) { %> When we add another one, it shows up in your order at no extra cost.<% } %></p></div>
   <div class="spines"><% p.tools.forEach((t, i) => { %><%- include('_spine', { t, i }) %><% }) %></div>
 </div></section><% } %>
-<section class="sec"><div class="wrap detail"><div class="stack-v"><%- include('_text') %></div><div class="side"><%- include('_facts') %></div></div></section>
+<% const words = p.description || video || reviews.length; %><section class="sec"><div class="wrap<%= words ? ' detail' : '' %>"><% if (words) { %><div class="stack-v"><%- include('_text') %></div><% } %><div class="side<%= words ? '' : ' across' %>"><%- include('_facts') %></div></div></section>
 <% if (others.length) { %><section class="sec paper"><div class="wrap two even">
   <div class="top" style="display:grid;gap:18px"><h2>Other packs</h2><% if (bigger) { %><%- include('_offer', { look: true }) %><% } %></div>
   <div class="packline"><% for (const x of others.filter((o) => o.id !== bigger?.pack.id).slice(0, 5)) { %><%- include('_packline', { p: x }) %><% } %></div>

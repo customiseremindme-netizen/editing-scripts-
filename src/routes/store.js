@@ -4,7 +4,7 @@ import { Router } from 'express';
 import { db } from '../db.js';
 import { config, ROOT } from '../config.js';
 import { settings } from '../settings.js';
-import { now, token, clean, oneLine, UserError, email as parseEmail, videoEmbed, lines, pageOf } from '../util.js';
+import { now, token, clean, oneLine, UserError, email as parseEmail, videoEmbed, lines, pageOf, pickSome } from '../util.js';
 import * as catalog from '../services/catalog.js';
 import { notifyOwner } from '../mailer.js';
 import { rateLimit } from '../security.js';
@@ -18,7 +18,7 @@ r.get('/', (req, res) => {
   const packs = catalog.packs();
   const tools = catalog.listTools();
   res.page('store/home', {
-    title: null, wide: true, packs, main: catalog.mainPack(packs), tools: tools.slice(0, HOME_TOOLS), total: tools.length, inPacks: catalog.packsByTool(),
+    title: null, wide: true, packs, main: catalog.mainPack(packs), tools: pickSome(tools, HOME_TOOLS), total: tools.length, inPacks: catalog.packsByTool(),
     demo: tools.find((t) => t.demo_url), free: tools.find((t) => t.sell_alone && t.price === 0),
     reviews: db.all(`SELECT r.*, p.title AS product_title, p.slug, p.kind FROM reviews r JOIN products p ON p.id = r.product_id
       WHERE r.status = 'approved' AND r.rating >= 4 AND r.body != '' AND p.status = 'published' ORDER BY r.created_at DESC LIMIT 6`),

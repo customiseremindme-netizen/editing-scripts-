@@ -1,7 +1,6 @@
 <%
 /* A pack drawn as strapped boxes, one per tool. With several packs, the picker moves the boxes between them. */
-const MAX = 12;
-const shown = new Map(packs.map((p) => [p.id, p.tools.slice(0, MAX)]));
+const shown = new Map(packs.map((p) => [p.id, pickSome(p.tools)]));
 const all = [...new Map([...shown.values()].flat().map((t) => [t.id, t])).values()];
 const now = shown.get(current.id);
 const max = Math.max(...[...shown.values()].map((l) => l.length), 1);
@@ -10,7 +9,7 @@ const every = (p) => p.tools.length === total;
 %><div class="scene" aria-hidden="true"><div class="in" style="--max:<%= max %>"><div class="stack new" id="stack" style="--n:<%= now.length %>;--zoom:<%= (1 + (max - now.length) * .035).toFixed(3) %>" data-max="<%= max %>">
 <span class="ground"></span>
 <% all.forEach((t, k) => { const i = at(now, t); %>
-<a class="box <%= tone(t) %><%= i < 0 ? ' out' : '' %>" href="<%= pageOf(t) %>" tabindex="-1" style="--i:<%= Math.max(i, 0) %>;--x:<%= nudge(k) %>;--z:<%= [0, -6, 4, 6, -4, 2, 7, -3, 3][k % 9] %>;--r:<%= [0, 2, -2.4, 1.4, -1.2, 2.4, -1.8, 1.2, -2][k % 9] %>" data-at="<%= json(Object.fromEntries(packs.map((p) => [p.id, at(shown.get(p.id), t)]))) %>"><span class="f"><%= t.title %><i><%= t.category_name %></i></span><span class="s"></span><span class="t"></span></a>
+<a class="box <%= tone(t) %><%= i < 0 ? ' out' : '' %>" href="<%= pageOf(t) %>" tabindex="-1" style="--i:<%= Math.max(i, 0) %>;--x:<%= nudge(k) %>;--z:<%= [0, -6, 4, 6, -4, 2, 7, -3, 3][k % 9] %>;--r:<%= [0, 2, -2.4, 1.4, -1.2, 2.4, -1.8, 1.2, -2][k % 9] %>" data-at="<%= json(Object.fromEntries(packs.map((p) => [p.id, at(shown.get(p.id), t)]))) %>"><span class="f"><%= t.title %></span><span class="s"></span><span class="t"></span></a>
 <% }) %>
 <span class="strap"><i class="sf"></i><i class="st"></i></span><span class="label" id="label"><b><%= current.title %></b><small><%= every(current) ? `All ${current.tools.length} tools` : plural(current.tools.length, 'tool') %></small></span>
 </div></div></div>

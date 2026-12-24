@@ -4,7 +4,7 @@
   --good:#0a5230;--good-bg:#d6f3e2;--bad:#a3170f;--bad-bg:#fde7e4;--box:#1d0d22;
   --ease:cubic-bezier(.2,.8,.2,1);--spring:linear(0,.049,.167,.321,.485,.64,.775,.884,.967,1.025,1.061,1.079,1.084,1.079,1.069,1.056,1.042,1.03,1.018,1.009,1.002,.998,.995,.993,.993,.993,1)}
 .c0{--c:#dcd3cb}.c1{--c:#ff9a3d}.c2{--c:#5fb9ff}.c3{--c:#4bd084}.c4{--c:#ffd84d}.c5{--c:#cba6ff}.c6{--c:#ff94b8}
-@view-transition{navigation:auto}
+@media (prefers-reduced-motion:no-preference){@view-transition{navigation:auto}}
 ::view-transition-old(root),::view-transition-new(root){animation-duration:.18s}
 *{box-sizing:border-box;min-width:0}
 html{background:var(--wash);scroll-behavior:smooth;scroll-padding-top:24px;-webkit-text-size-adjust:100%;text-size-adjust:100%}
@@ -226,4 +226,4 @@ body.bare{grid-template-columns:minmax(0,1fr);place-items:center;padding:18px;ba
   .edit{position:relative}.edit .actions{position:absolute;top:-8px;right:0;width:auto}.edit .btn{min-height:38px;padding:4px 13px;font-size:16px}
   .filters:has(label) .btn{flex:1 1 100%}.filters label{flex:1 1 130px;display:block}.filters label input{display:block;width:100%;margin-top:4px;color:var(--ink)}
 }
-@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,::before,::after{animation-duration:.01ms!important;transition-duration:.01ms!important}@view-transition{navigation:none}.toast:not(.error){animation:fade .01ms 9s forwards!important}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,::before,::after{animation-duration:.01ms!important;transition-duration:.01ms!important}.toast:not(.error){animation:fade .01ms 9s forwards!important}}

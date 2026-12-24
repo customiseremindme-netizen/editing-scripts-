@@ -1,1 +1,1 @@
-<ul class="bars"><% tools.slice(0, 14).forEach((t, i) => { %><li class="<%= tone(t) %>" style="--o:<%= nudge(i) %>"><%= t.title %></li><% }) %></ul>
+<% const more = tools.length > PILE ? tools.length - PILE + 1 : 0; %><ul class="bars"><% (more ? pickSome(tools, PILE - 1) : tools).forEach((t, i) => { %><li class="<%= tone(t) %>" style="--o:<%= nudge(i) %>"><%= t.title %></li><% }) %><% if (more) { %><li class="c0">and <%= more %> more</li><% } %></ul>

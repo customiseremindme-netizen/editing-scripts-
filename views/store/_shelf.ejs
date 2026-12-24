@@ -8,7 +8,7 @@
       <div class="buy">
         <p class="price"><%= p.price ? money(p.price) : 'Free' %><% if (p.compare_price) { %> <s><%= money(p.compare_price) %></s><% } %></p>
         <% if (p.apart) { %><p class="save">Bought separately: <%= money(p.apart) %></p><% } %>
-        <a class="btn wide <%= top ? '' : 'dark' %>" href="/buy/<%= p.slug %>">Get the <%= p.title %></a>
+        <a class="btn wide <%= top ? '' : 'dark' %>" href="/buy/<%= p.slug %>"><%= getIt(p) %></a>
         <a class="go" href="<%= pageOf(p) %>">See what's inside <%- include('../partials/icon', { name: 'arrow' }) %></a>
       </div>
     </div>
