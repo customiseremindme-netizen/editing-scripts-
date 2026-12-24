@@ -1,0 +1,1 @@
+<span class="mini" aria-hidden="true"<% if (p.tools.length > 6) { %> style="--mh:4px"<% } %>><% p.tools.slice(0, 10).forEach((t, i) => { %><i class="<%= tone(t) %>" style="--o:<%= nudge(i) %>"></i><% }) %></span>

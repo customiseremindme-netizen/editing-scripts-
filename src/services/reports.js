@@ -37,8 +37,8 @@ export function overview(days) {
     before: totals(prev, from),
     series: [...series].map(([date, v]) => ({ date, ...v })),
     top: db.all(
-      `SELECT oi.product_id AS id, MAX(oi.title) AS title, COUNT(*) AS sold, SUM(oi.paid_amount) AS revenue
-       FROM order_items oi JOIN orders o ON o.id = oi.order_id
+      `SELECT oi.product_id AS id, MAX(oi.title) AS title, MAX(p.kind) AS kind, COUNT(*) AS sold, SUM(oi.paid_amount) AS revenue
+       FROM order_items oi JOIN orders o ON o.id = oi.order_id LEFT JOIN products p ON p.id = oi.product_id
        WHERE o.status = 'paid' AND o.paid_at >= ? AND o.paid_at < ?
        GROUP BY oi.product_id ORDER BY revenue DESC, sold DESC LIMIT 6`, from, to),
   };
@@ -49,6 +49,6 @@ export const todo = () => ({
   reviews: db.get("SELECT COUNT(*) AS n FROM reviews WHERE status = 'pending'").n,
   messages: db.get("SELECT COUNT(*) AS n FROM messages WHERE status = 'new'").n,
   samples: db.get("SELECT COUNT(*) AS n FROM products WHERE sample = 1 AND status != 'archived'").n,
-  products: db.get("SELECT COUNT(*) AS n FROM products WHERE status = 'published'").n,
+  packs: db.get("SELECT COUNT(*) AS n FROM products WHERE kind = 'pack' AND status = 'published'").n,
   failedMail: db.get("SELECT COUNT(*) AS n FROM email_log WHERE status = 'failed' AND created_at > ?", new Date(Date.now() - 7 * 86400_000).toISOString()).n,
 });

@@ -1,0 +1,5 @@
+<div class="wrap page">
+  <div class="top"><h1>Packs</h1><p class="lead">You pay once and keep the files. There is no subscription.</p></div>
+</div>
+<% if (packs.length) { %><section class="paper" style="padding:clamp(40px,6vw,84px) 0 clamp(64px,8vw,110px);margin-top:calc(clamp(72px,8vw,110px)*-1)"><div class="wrap"><%- include('_shelf') %></div></section>
+<% } else { %><div class="wrap none"><p>The first pack is on its way.</p></div><% } %>

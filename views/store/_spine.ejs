@@ -1,0 +1,11 @@
+<% const ins = inPacks.get(t.id) || []; %><details class="spine <%= tone(t) %>" style="--o:<%= nudge(i) %>" data-cat="<%= t.category_slug || '' %>" id="t-<%= t.slug %>">
+  <summary><h3><%= t.title %></h3><span class="hide-s"><%= t.category_name %></span><i class="pm"></i></summary>
+  <div><div class="open">
+    <% if (t.image) { %><a href="<%= pageOf(t) %>" tabindex="-1" aria-hidden="true"><img src="/media/<%= t.image %>-s.webp" alt="" width="720" height="540" loading="lazy"></a><% } %>
+    <div class="words">
+      <p class="big"><%= t.subtitle %></p>
+      <dl><% if (t.works_with) { %><dt>Works with</dt><dd><%= t.works_with %></dd><% } %><% if (ins.length) { %><dt>Comes in</dt><dd><% ins.forEach((p, k) => { %><%= k ? ', ' : '' %><a href="<%= pageOf(p) %>"><%= p.title %></a><% }) %></dd><% } %></dl>
+      <div class="btns"><% if (t.sell_alone) { %><a class="btn sm" href="/buy/<%= t.slug %>"><%= t.price ? 'Buy it alone' : 'Get it free' %><% if (t.price) { %> <b><%= money(t.price) %></b><% } %></a><% } %><a class="go" href="<%= pageOf(t) %>">See how it works <%- include('../partials/icon', { name: 'arrow' }) %></a></div>
+    </div>
+  </div></div>
+</details>

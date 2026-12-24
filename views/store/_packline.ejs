@@ -1,0 +1,1 @@
+<a href="<%= locals.buy ? `/buy/${p.slug}` : pageOf(p) %>"><%- include('_mini', { p }) %><span><%= p.title %><small><%= plural(p.tools.length, 'tool') %></small></span><strong><%= p.price ? money(p.price) : 'Free' %></strong></a>

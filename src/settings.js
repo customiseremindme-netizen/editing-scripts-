@@ -1,8 +1,10 @@
 import { db } from './db.js';
+import { DEFAULT_THEME } from './themes.js';
 
 export const defaults = {
-  store_name: 'Pegboard',
-  tagline: 'Scripts, workbooks and skills that do the repeat work',
+  store_name: 'Packful',
+  tagline: 'Scripts, workbooks and skills, packed together',
+  theme: DEFAULT_THEME,
   hero_title: '',
   hero_text: '',
   announcement: '',

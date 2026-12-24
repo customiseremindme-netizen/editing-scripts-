@@ -1,0 +1,28 @@
+<% const priceText = p.price ? money(p.price) : 'Free'; %>
+<% if (preview) { %><div class="wrap flash"><p class="note">This is a preview<%= p.status === 'published' ? '' : '. The pack is not on sale yet' %>.</p></div><% } %>
+<section class="hero"><div class="wrap">
+  <div class="say">
+    <nav class="crumb" aria-label="Breadcrumb"><a href="/packs">Packs</a> / <span><%= p.title %></span></nav>
+    <h1><%= p.title %></h1><p class="lead"><%= p.subtitle %></p>
+    <% if (p.review_count) { %><p style="margin-top:14px"><%- include('_stars', { rating: p.rating }) %> <a href="#reviews"><%= p.rating %> from <%= plural(p.review_count, 'review') %></a></p><% } %>
+  </div>
+  <% if (p.tools.length) { %><%- include('_stack', { packs: [p], current: p, total: 0 }) %><% } else if (images.length) { %><div class="scene"><img class="pic-main" src="/media/<%= images[0].filename %>.webp" alt="<%= p.title %>"></div><% } %>
+  <div class="pick buy" id="pick">
+    <p class="price"><%= priceText %><% if (p.compare_price) { %> <s><%= money(p.compare_price) %></s><% } %></p>
+    <% if (p.apart) { %><p class="save">Bought separately: <%= money(p.apart) %></p><% } %>
+    <% if (owned) { %><p class="note">You already have this pack. <a href="/order/<%= owned %>">Open your downloads</a></p><% } %>
+    <div class="do" style="margin:4px 0"><a class="btn big"<% if (!preview) { %> href="/buy/<%= p.slug %>"<% } %>><%= p.price ? 'Get the pack' : 'Get it free' %></a>
+    <% if (!preview) { %><% if (inCart) { %><a class="go" href="/cart">In your cart</a><% } else { %><form method="post" action="/cart/add"><input type="hidden" name="product" value="<%= p.id %>"><button class="txt">Add to cart</button></form><% } %><% } %></div>
+    <ul class="ticks"><li><%- include('../partials/icon', { name: 'check', size: 18 }) %>Pay once</li><li><%- include('../partials/icon', { name: 'check', size: 18 }) %>Download straight away</li><% if (p.share_new) { %><li><%- include('../partials/icon', { name: 'check', size: 18 }) %>New tools included</li><% } else { %><li><%- include('../partials/icon', { name: 'check', size: 18 }) %>Free updates</li><% } %></ul>
+  </div>
+</div></section>
+<% if (p.tools.length) { %><section class="sec" id="inside" style="background:var(--bg2)"><div class="wrap">
+  <div class="top" data-in><h2><%= plural(p.tools.length, 'tool') %> in this pack</h2><p class="lead">Open any tool to see what it does.<% if (p.share_new) { %> When we add another one, it shows up in your order at no extra cost.<% } %></p></div>
+  <div class="spines"><% p.tools.forEach((t, i) => { %><%- include('_spine', { t, i }) %><% }) %></div>
+</div></section><% } %>
+<section class="sec"><div class="wrap detail"><div class="stack-v"><%- include('_text') %></div><div class="side"><%- include('_facts') %></div></div></section>
+<% if (others.length) { %><section class="sec paper"><div class="wrap two even">
+  <div class="top" style="display:grid;gap:18px"><h2>Other packs</h2><% if (bigger) { %><%- include('_offer', { look: true }) %><% } %></div>
+  <div class="packline"><% for (const x of others.filter((o) => o.id !== bigger?.pack.id).slice(0, 5)) { %><%- include('_packline', { p: x }) %><% } %></div>
+</div></section><% } %>
+<% if (!preview) { %><div class="buybar" id="buybar"><div><strong><%= p.title %></strong><span><%= priceText %></span></div><a class="btn" href="/buy/<%= p.slug %>">Get it</a></div><% } %>

@@ -1,1 +1,1 @@
-<span class="stars" role="img" aria-label="<%= n %> out of 5 stars"><%= '★'.repeat(Math.round(n)) %><i><%= '★'.repeat(5 - Math.round(n)) %></i></span>
+<span class="stars" role="img" aria-label="<%= rating %> out of 5 stars"><% for (let i = 1; i <= 5; i++) { %><svg viewBox="0 0 24 24" class="<%= i <= Math.round(rating) ? '' : 'off' %>" aria-hidden="true"><path d="m12 2.5 2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.3l-5.9 3.2 1.2-6.5L2.5 9.4l6.6-.9z"/></svg><% } %></span>

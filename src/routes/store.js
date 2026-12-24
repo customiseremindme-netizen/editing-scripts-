@@ -4,7 +4,7 @@ import { Router } from 'express';
 import { db } from '../db.js';
 import { config, ROOT } from '../config.js';
 import { settings } from '../settings.js';
-import { now, token, clean, oneLine, UserError, email as parseEmail, videoEmbed, lines } from '../util.js';
+import { now, token, clean, oneLine, UserError, email as parseEmail, videoEmbed, lines, pageOf } from '../util.js';
 import * as catalog from '../services/catalog.js';
 import { notifyOwner } from '../mailer.js';
 import { rateLimit } from '../security.js';
@@ -12,63 +12,71 @@ import { rateLimit } from '../security.js';
 const r = Router();
 const formLimit = rateLimit({ windowMs: 15 * 60_000, max: 8 });
 
+const HOME_TOOLS = 12;
+
 r.get('/', (req, res) => {
-  const all = catalog.listProducts({ sort: 'popular' });
-  const featured = all.filter((p) => p.featured);
+  const packs = catalog.packs();
+  const tools = catalog.listTools();
   res.page('store/home', {
-    title: null,
-    featured: (featured.length ? featured : all).slice(0, 6),
-    newest: catalog.listProducts({ sort: 'newest', limit: 8 }),
-    total: all.length,
-    categories: catalog.categories(),
-    reviews: db.all(`SELECT r.*, p.title AS product_title, p.slug FROM reviews r JOIN products p ON p.id = r.product_id
+    title: null, wide: true, packs, main: catalog.mainPack(packs), tools: tools.slice(0, HOME_TOOLS), total: tools.length, inPacks: catalog.packsByTool(),
+    demo: tools.find((t) => t.demo_url), free: tools.find((t) => t.sell_alone && t.price === 0),
+    reviews: db.all(`SELECT r.*, p.title AS product_title, p.slug, p.kind FROM reviews r JOIN products p ON p.id = r.product_id
       WHERE r.status = 'approved' AND r.rating >= 4 AND r.body != '' AND p.status = 'published' ORDER BY r.created_at DESC LIMIT 6`),
     faqs: db.all('SELECT * FROM faqs ORDER BY sort, id'),
   });
 });
 
-function shop(req, res, category) {
-  const q = oneLine(req.query.q, 80);
-  const sort = catalog.SORT_LABELS[req.query.sort] ? req.query.sort : 'popular';
-  const price = ['free', 'under-500', '500-1500', 'over-1500'].includes(req.query.price) ? req.query.price : '';
-  res.page('store/shop', {
-    title: category ? category.name : q ? `Search: ${q}` : 'All products',
-    description: category?.description,
-    noindex: Boolean(q || price || req.query.sort),
-    category, q, sort, price, sorts: catalog.SORT_LABELS,
-    categories: catalog.categories(),
-    products: catalog.listProducts({ category: category?.slug, q, sort, price }),
-  });
-}
-r.get('/shop', (req, res) => shop(req, res, null));
-r.get('/category/:slug', (req, res, next) => {
-  const category = db.get('SELECT * FROM categories WHERE slug = ? AND active = 1', req.params.slug);
-  return category ? shop(req, res, category) : next();
+r.get('/packs', (req, res) => {
+  const packs = catalog.packs();
+  res.page('store/packs', { title: 'Packs', description: 'Every pack, what is inside it and what it costs.', packs, main: catalog.mainPack(packs) });
 });
 
-/** Also used by the admin to preview drafts. */
-export function showProduct(req, res, p, { preview = false } = {}) {
-  const images = catalog.imagesOf(p.id);
-  const owned = req.user && db.get(
-    "SELECT o.token FROM order_items oi JOIN orders o ON o.id = oi.order_id WHERE oi.product_id = ? AND o.user_id = ? AND o.status = 'paid' LIMIT 1", p.id, req.user.id);
-  const abs = (f) => `${config.baseUrl}/media/${f}.webp`;
-  const ld = {
-    '@context': 'https://schema.org', '@type': 'Product', name: p.title, description: p.seo_description || p.subtitle,
-    image: images.map((i) => abs(i.filename)), sku: `P${p.id}`, brand: { '@type': 'Brand', name: settings().store_name },
-    offers: { '@type': 'Offer', price: (p.price / 100).toFixed(2), priceCurrency: 'INR', availability: 'https://schema.org/InStock', url: `${config.baseUrl}/product/${p.slug}` },
-  };
-  if (p.review_count) ld.aggregateRating = { '@type': 'AggregateRating', ratingValue: p.rating, reviewCount: p.review_count };
-  res.page('store/product', {
-    title: p.seo_title || p.title, description: p.seo_description || p.subtitle, ogImage: images[0] && abs(images[0].filename),
-    noindex: preview, preview, p, images, reviews: catalog.reviewsOf(p.id), owned, ld,
-    files: catalog.filesOf(p.id), included: lines(p.included), requirements: lines(p.requirements), changes: lines(p.changelog),
-    video: videoEmbed(p.video_url), related: catalog.relatedTo(p), inCart: req.cart.includes(p.id),
+function tools(req, res, category) {
+  const q = oneLine(req.query.q, 80);
+  res.page('store/tools', {
+    title: category ? category.name : q ? `Search: ${q}` : 'Tools',
+    description: category?.description || 'Every tool we make and the packs it comes in.',
+    noindex: Boolean(q), category, q, categories: catalog.categories(),
+    tools: catalog.listTools({ category: category?.slug, q }), inPacks: catalog.packsByTool(),
   });
 }
-r.get('/product/:slug', (req, res, next) => {
-  const p = catalog.productBySlug(req.params.slug);
-  return p?.status === 'published' ? showProduct(req, res, p) : next();
+r.get('/tools', (req, res) => tools(req, res, null));
+r.get('/tools/:slug', (req, res, next) => {
+  const category = db.get('SELECT * FROM categories WHERE slug = ? AND active = 1', req.params.slug);
+  return category ? tools(req, res, category) : next();
 });
+
+/** Page of a pack or a tool. Also used by the admin to preview drafts. */
+export function showProduct(req, res, p, { preview = false } = {}) {
+  const pack = p.kind === 'pack';
+  if (pack) catalog.withTools(p, { all: preview });
+  const images = catalog.imagesOf(p.id);
+  const onSale = pack || p.sell_alone;
+  const abs = (f) => `${config.baseUrl}/media/${f}.webp`;
+  const ld = onSale ? {
+    '@context': 'https://schema.org', '@type': 'Product', name: p.title, description: p.seo_description || p.subtitle,
+    image: images.map((i) => abs(i.filename)), sku: `P${p.id}`, brand: { '@type': 'Brand', name: settings().store_name },
+    offers: { '@type': 'Offer', price: (p.price / 100).toFixed(2), priceCurrency: 'INR', availability: 'https://schema.org/InStock', url: config.baseUrl + pageOf(p) },
+  } : null;
+  if (ld && p.review_count) ld.aggregateRating = { '@type': 'AggregateRating', ratingValue: p.rating, reviewCount: p.review_count };
+  const packs = catalog.packs();
+  res.page(pack ? 'store/pack' : 'store/tool', {
+    title: p.seo_title || p.title, description: p.seo_description || p.subtitle, ogImage: images[0] && abs(images[0].filename), canonical: config.baseUrl + pageOf(p),
+    noindex: preview, preview, p, images, onSale, ld, reviews: catalog.reviewsOf(p.id), owned: req.user && catalog.ownedBy(req.user.id, p),
+    files: [p, ...(p.tools || [])].flatMap((x) => catalog.filesOf(x.id)),
+    included: lines(p.included), requirements: lines(p.requirements), changes: lines(p.changelog), video: videoEmbed(p.video_url),
+    inCart: req.cart.includes(p.id), inPacks: catalog.packsByTool(),
+    others: packs.filter((x) => x.id !== p.id), bigger: pack ? catalog.biggerPack([p], p.price) : null,
+    packs: pack ? [] : packs.filter((x) => x.tools.some((t) => t.id === p.id)),
+  });
+}
+for (const kind of ['pack', 'tool']) {
+  r.get(`/${kind}/:slug`, (req, res, next) => {
+    const p = catalog.productBySlug(req.params.slug);
+    if (p?.status !== 'published') return next();
+    return p.kind === kind ? showProduct(req, res, p) : res.redirect(301, pageOf(p));
+  });
+}
 
 r.get('/info/:slug', (req, res, next) => {
   const page = db.get('SELECT * FROM pages WHERE slug = ?', req.params.slug);
@@ -108,13 +116,19 @@ r.get('/demo/invoice-creator', (req, res) => {
   res.type('html').send(html.replace('<html lang="en">', '<html lang="en" data-demo>'));
 });
 
+// Browsers that support it fetch a page as soon as the pointer rests on its link, so it opens at once.
+const PRIVATE = ['/admin*', '/admin/*', '/cart', '/checkout', '/buy/*', '/buy*', '/pay/*', '/order/*', '/download/*', '/verify/*', '/unsubscribe/*', '/demo/*', '/assets/*', '/media/*'];
+r.get('/speculation-rules.json', (req, res) => res.set('Cache-Control', 'public, max-age=86400').type('application/speculationrules+json').send(JSON.stringify({
+  prefetch: [{ source: 'document', where: { and: [{ href_matches: '/*' }, { not: { href_matches: PRIVATE } }] }, eagerness: 'moderate' }],
+})));
+
 r.get('/robots.txt', (req, res) => res.type('text').send(
-  `User-agent: *\nDisallow: /admin\nDisallow: /cart\nDisallow: /checkout\nDisallow: /order/\nDisallow: /pay/\nDisallow: /account\nDisallow: /download/\n\nSitemap: ${config.baseUrl}/sitemap.xml\n`));
+  `User-agent: *\nDisallow: /admin\nDisallow: /cart\nDisallow: /checkout\nDisallow: /buy/\nDisallow: /order/\nDisallow: /pay/\nDisallow: /account\nDisallow: /download/\n\nSitemap: ${config.baseUrl}/sitemap.xml\n`));
 r.get('/sitemap.xml', (req, res) => {
   const urls = [
-    ['/'], ['/shop'], ['/contact'],
-    ...catalog.categories().filter((c) => c.count).map((c) => [`/category/${c.slug}`]),
-    ...db.all("SELECT slug, updated_at FROM products WHERE status = 'published'").map((p) => [`/product/${p.slug}`, p.updated_at]),
+    ['/'], ['/packs'], ['/tools'], ['/contact'],
+    ...catalog.categories().filter((c) => c.count).map((c) => [`/tools/${c.slug}`]),
+    ...db.all("SELECT kind, slug, updated_at FROM products WHERE status = 'published' ORDER BY kind, id").map((p) => [pageOf(p), p.updated_at]),
     ...db.all('SELECT slug, updated_at FROM pages').map((p) => [`/info/${p.slug}`, p.updated_at]),
   ];
   res.type('application/xml').send(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls

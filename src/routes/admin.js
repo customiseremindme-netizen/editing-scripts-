@@ -6,6 +6,7 @@ import { db } from '../db.js';
 import { config, paths } from '../config.js';
 import * as auth from '../auth.js';
 import { settings, saveSettings, defaults, STATES, OUTSIDE_INDIA } from '../settings.js';
+import { THEMES } from '../themes.js';
 import * as u from '../util.js';
 import * as catalog from '../services/catalog.js';
 import * as orders from '../services/orders.js';
@@ -62,7 +63,7 @@ r.get('/', (req, res) => {
       { ok: razorpayReady() || (settings().upi_enabled === '1' && settings().upi_id), text: 'Take payments', hint: 'Add Razorpay keys or turn on direct UPI.', href: '/admin/settings#payments' },
       { ok: smtpReady(), text: 'Send email', hint: 'Add SMTP details so buyers get their download links by email.', href: '/admin/settings#email' },
       { ok: Boolean(settings().support_email), text: 'Add a support email', hint: 'It is shown on the site and on invoices.', href: '/admin/settings#store' },
-      { ok: res.locals.todo.samples === 0 && res.locals.todo.products > 0, text: 'Replace the sample products', hint: 'Add your own products, then remove the samples.', href: '/admin/products' },
+      { ok: res.locals.todo.samples === 0 && res.locals.todo.packs > 0, text: res.locals.todo.samples ? 'Replace the samples' : 'Publish your first pack', hint: 'Add your own tools, put them in packs, then remove the samples.', href: '/admin/packs' },
     ],
   });
 });
@@ -111,12 +112,11 @@ r.get('/orders.csv', (req, res) => {
 
 r.get('/orders/new', (req, res) => res.page('admin/order-new', {
   title: 'Add an order', states: [...STATES, OUTSIDE_INDIA],
-  products: db.all("SELECT id, title, price FROM products WHERE status = 'published' ORDER BY title"),
+  products: db.all("SELECT id, title, price, kind FROM products WHERE status = 'published' ORDER BY kind, title"),
 }));
 r.post('/orders/new', (req, res) => {
-  const ids = [].concat(req.body.products || []).map(Number);
-  const products = catalog.cartProducts(ids);
-  if (!products.length) throw new UserError('Choose at least one product.');
+  const products = catalog.purchasable(ids(req.body.products), { any: true });
+  if (!products.length) throw new UserError('Choose at least one pack or tool.');
   const gift = Boolean(req.body.gift);
   const order = orders.createOrder({ products, customer: req.body, method: 'manual', gift });
   orders.markPaid(order.id, { method: 'manual', reference: oneLine(req.body.reference, 60), note: gift ? 'Given free by admin' : 'Added by admin as already paid' });
@@ -164,115 +164,163 @@ r.post('/orders/:id/resend', async (req, res) => {
   done(res, `/admin/orders/${order.id}`, `Email sent to ${address}.`);
 });
 
-/* ---------- Products ---------- */
+/* ---------- Packs and tools ---------- */
 
 const upload = multer({ dest: paths.tmp, limits: { fileSize: config.maxUploadMb * 1024 ** 2, files: 30, fieldSize: 2 * 1024 ** 2 }, defParamCharset: 'utf8' })
   .fields([{ name: 'images', maxCount: 12 }, { name: 'files', maxCount: 18 }]);
 
-r.get('/products', (req, res) => {
-  const status = ['draft', 'published', 'archived'].includes(req.query.status) ? req.query.status : '';
-  const q = oneLine(req.query.q, 80);
-  const where = [status ? 'p.status = ?' : "p.status != 'archived'"], args = status ? [status] : [];
-  if (q) { where.push("p.title LIKE ? ESCAPE '\\'"); args.push(like(q)); }
-  res.page('admin/products', {
-    title: 'Products', status, q,
-    products: db.all(
-      `SELECT p.*, c.name AS category_name,
+const blank = {
+  id: 0, title: '', subtitle: '', slug: '', category_id: null, description: '', included: '', requirements: '', works_with: '', version: '1.0', changelog: '', price: 0, compare_price: null,
+  status: 'draft', featured: 0, share_new: 1, sell_alone: 0, demo_url: '', video_url: '', seo_title: '', seo_description: '', sample: 0,
+};
+const ids = (v) => [].concat(v ?? []).map(Number).filter(Boolean);
+const editorOf = (p) => `/admin/${p.kind}s/${p.id}`;
+
+/** Says what a change to a pack or tool did to earlier buyers and to other packs. */
+function packNews() {
+  const { buyers, unpublished } = catalog.syncPacks();
+  return [
+    buyers && `${u.plural(buyers, 'earlier order')} got the new tools too.`,
+    unpublished.length && `${unpublished.join(' and ')} had nothing left inside, so ${unpublished.length > 1 ? 'they are' : 'it is'} now a draft.`,
+  ].filter(Boolean).join(' ');
+}
+
+function listItems(kind, title) {
+  return (req, res) => {
+    const status = ['draft', 'published', 'archived'].includes(req.query.status) ? req.query.status : '';
+    const q = oneLine(req.query.q, 80);
+    const where = ['p.kind = ?', status ? 'p.status = ?' : "p.status != 'archived'"], args = status ? [kind, status] : [kind];
+    if (q) { where.push("p.title LIKE ? ESCAPE '\\'"); args.push(like(q)); }
+    const items = db.all(
+      `SELECT p.*, c.name AS category_name, COALESCE(c.id, 0) AS tone,
         (SELECT filename FROM product_images i WHERE i.product_id = p.id ORDER BY sort, id LIMIT 1) AS image,
         (SELECT COUNT(*) FROM product_files f WHERE f.product_id = p.id) AS files,
-        (SELECT COUNT(*) FROM order_items oi JOIN orders o ON o.id = oi.order_id WHERE oi.product_id = p.id AND o.status = 'paid') AS sales,
+        (SELECT COUNT(DISTINCT o.id) FROM order_item_products x JOIN order_items oi ON oi.id = x.order_item_id JOIN orders o ON o.id = oi.order_id WHERE x.product_id = p.id AND o.status = 'paid') AS buyers,
         (SELECT COALESCE(SUM(oi.paid_amount),0) FROM order_items oi JOIN orders o ON o.id = oi.order_id WHERE oi.product_id = p.id AND o.status = 'paid') AS revenue
-       FROM products p LEFT JOIN categories c ON c.id = p.category_id WHERE ${where.join(' AND ')} ORDER BY p.id DESC`, ...args),
-  });
+       FROM products p LEFT JOIN categories c ON c.id = p.category_id WHERE ${where.join(' AND ')} ORDER BY ${kind === 'pack' ? 'p.price, p.id' : 'COALESCE(c.sort, 999), p.id'}`, ...args);
+    if (kind === 'pack') for (const p of items) p.tools = catalog.toolsOf(p.id, { all: true });
+    res.page(`admin/${kind}s`, { title, status, q, items, inPacks: catalog.packsByTool() });
+  };
+}
+r.get('/packs', listItems('pack', 'Packs'));
+r.get('/tools', listItems('tool', 'Tools'));
+
+const editForm = (res, p, extra = {}) => res.page(`admin/${p.kind}`, {
+  title: p.id ? p.title : `Add a ${p.kind}`, p, images: p.id ? catalog.imagesOf(p.id) : [], files: p.id ? catalog.filesOf(p.id) : [],
+  categories: db.all('SELECT * FROM categories ORDER BY sort, name'),
+  choices: db.all(`SELECT p.id, p.title, p.status, p.price, p.category_id, COALESCE(c.id, 0) AS tone, c.name AS category_name FROM products p LEFT JOIN categories c ON c.id = p.category_id
+    WHERE p.kind = ? AND p.status != 'archived' ORDER BY COALESCE(c.sort, 999), p.price, p.id`, p.kind === 'pack' ? 'tool' : 'pack'),
+  chosen: p.id ? db.all('SELECT pack_id, product_id FROM pack_items WHERE pack_id = ? OR product_id = ?', p.id, p.id).map((x) => (p.kind === 'pack' ? x.product_id : x.pack_id)) : [],
+  priceText: p.id ? String(p.price / 100) : '', compareText: p.compare_price ? String(p.compare_price / 100) : '', error: '', ...extra,
 });
 
-const blank = { id: 0, title: '', subtitle: '', slug: '', category_id: null, description: '', included: '', requirements: '', works_with: '', version: '1.0', changelog: '', price: 0, compare_price: null, status: 'draft', featured: 0, demo_url: '', video_url: '', seo_title: '', seo_description: '', sample: 0 };
-const productForm = (res, p, extra = {}) => res.page('admin/product', {
-  title: p.id ? p.title : 'Add a product', p, images: p.id ? catalog.imagesOf(p.id) : [], files: p.id ? catalog.filesOf(p.id) : [],
-  categories: db.all('SELECT * FROM categories ORDER BY sort, name'), priceText: p.id ? String(p.price / 100) : '', compareText: p.compare_price ? String(p.compare_price / 100) : '', error: '', ...extra,
-});
-r.get('/products/new', (req, res) => productForm(res, blank));
-r.get('/products/:id', (req, res) => productForm(res, find('products', req.params.id)));
-r.get('/products/:id/preview', (req, res) => showProduct(req, res, catalog.productById(find('products', req.params.id).id), { preview: true }));
+/** Checks the form and turns it into a database row. */
+function readForm(kind, b, existing) {
+  const pack = kind === 'pack';
+  const title = oneLine(b.title, 140);
+  if (title.length < 3) throw new UserError(`Give the ${kind} a name.`);
+  const priced = pack || b.sell_alone;
+  const price = priced ? u.parseRupees(b.price) : 0;
+  if (price > 0 && price < 100) throw new UserError('The lowest price a gateway accepts is ₹1. Use 0 to give it away.');
+  const compare = priced ? u.parseRupees(b.compare_price, { optional: true }) : null;
+  if (compare !== null && compare <= price) throw new UserError('The "was" price must be higher than the price, or left empty.');
+  const row = {
+    kind, title, subtitle: oneLine(b.subtitle, 240), slug: catalog.uniqueSlug('products', b.slug || title, existing.id), description: clean(b.description, 40_000),
+    included: clean(b.included, 4000), requirements: clean(b.requirements, 4000), price, compare_price: compare, video_url: u.url(b.video_url, 'Video link'),
+    seo_title: oneLine(b.seo_title, 120), seo_description: oneLine(b.seo_description, 300), updated_at: now(),
+    ...(pack
+      ? { featured: on(b.featured), share_new: on(b.share_new), sell_alone: 1 }
+      : { category_id: Number(b.category_id) || null, works_with: oneLine(b.works_with, 120), version: oneLine(b.version, 20) || '1.0', changelog: clean(b.changelog, 6000), sell_alone: on(b.sell_alone), demo_url: u.url(b.demo_url, 'Demo link') }),
+  };
+  if (row.video_url && !u.videoEmbed(row.video_url)) throw new UserError('The video link must be from YouTube or Vimeo.');
+  return row;
+}
 
-r.post('/products/:id', upload, async (req, res) => {
+async function saveItem(kind, req, res) {
   const uploads = [...(req.files?.images || []), ...(req.files?.files || [])];
   const isNew = req.params.id === 'new';
-  const existing = isNew ? blank : find('products', req.params.id);
-  const b = req.body;
+  const existing = isNew ? { ...blank, kind } : find('products', req.params.id);
+  if (existing.kind !== kind) throw new UserError('That item was not found.', 404);
+  const b = req.body, picked = ids(kind === 'pack' ? b.tools : b.packs);
   try {
-    const title = oneLine(b.title, 140);
-    if (title.length < 3) throw new UserError('Give the product a name.');
-    const price = u.parseRupees(b.price);
-    if (price > 0 && price < 100) throw new UserError('The lowest price a gateway accepts is ₹1. Use 0 to give it away.');
-    const compare = u.parseRupees(b.compare_price, { optional: true });
-    if (compare !== null && compare <= price) throw new UserError('The "was" price must be higher than the price, or left empty.');
+    const row = readForm(kind, b, existing);
     const wanted = ['draft', 'published', 'archived'].includes(b.status) ? b.status : 'draft';
-    const row = {
-      title, subtitle: oneLine(b.subtitle, 240), slug: catalog.uniqueSlug('products', b.slug || title, existing.id),
-      category_id: Number(b.category_id) || null, description: clean(b.description, 40_000), included: clean(b.included, 4000),
-      requirements: clean(b.requirements, 4000), works_with: oneLine(b.works_with, 120), version: oneLine(b.version, 20) || '1.0', changelog: clean(b.changelog, 6000),
-      price, compare_price: compare, featured: on(b.featured), demo_url: u.url(b.demo_url, 'Demo link'), video_url: u.url(b.video_url, 'Video link'),
-      seo_title: oneLine(b.seo_title, 120), seo_description: oneLine(b.seo_description, 300), updated_at: now(),
-    };
-    if (row.video_url && !u.videoEmbed(row.video_url)) throw new UserError('The video link must be from YouTube or Vimeo.');
     const id = isNew ? db.insert('products', { ...row, status: 'draft', created_at: now() }) : existing.id;
     if (!isNew) db.update('products', id, row);
-    // From here on the product exists, so later problems return to its page instead of losing the text.
+    if (row.featured) db.run("UPDATE products SET featured = 0 WHERE kind = 'pack' AND id != ?", id); // only one pack leads the store
+    // From here on it is saved, so later problems return to its page instead of losing the text.
+    const back = editorOf({ kind, id });
     try {
+      catalog.setPackItems(kind === 'pack' ? { packId: id } : { toolId: id }, picked);
       for (const f of req.files?.files || []) await catalog.addFile(id, f.path, f.originalname);
-      for (const f of req.files?.images || []) await catalog.addImage(id, f.path, title);
-      if (wanted === 'published' && !catalog.filesOf(id).length) throw new UserError('Saved as a draft. Add at least one download file before publishing, or buyers would get nothing.');
+      for (const f of req.files?.images || []) await catalog.addImage(id, f.path, row.title);
+      if (wanted === 'published' && !catalog.deliverable({ id, kind })) {
+        db.update('products', id, { status: 'draft' });
+        throw new UserError(kind === 'pack' ? 'Saved as a draft. Put at least one published tool in the pack first, or buyers would get nothing.' : 'Saved as a draft. Add at least one download file before publishing, or buyers would get nothing.');
+      }
       db.update('products', id, { status: wanted });
     } catch (err) {
       if (!err.expose) throw err;
-      res.flash('error', err.message);
-      return res.redirect(303, `/admin/products/${id}`);
+      res.flash('error', [err.message, packNews()].filter(Boolean).join(' '));
+      return res.redirect(303, back);
     }
-    done(res, `/admin/products/${id}`, wanted === 'published' ? 'Saved and live in the store.' : 'Saved.');
+    const stuck = kind === 'tool' && wanted === 'published' && !row.sell_alone && !catalog.packsByTool().has(id);
+    done(res, back, [wanted === 'published' ? 'Saved and live in the store.' : 'Saved.', stuck && 'No one can buy it yet: put it in a pack that is live, or sell it on its own.', packNews()].filter(Boolean).join(' '));
   } catch (err) {
     if (!err.expose) throw err;
     res.status(400);
-    productForm(res, { ...existing, ...b, id: existing.id, category_id: Number(b.category_id) || null, featured: on(b.featured) }, { error: err.message, priceText: b.price, compareText: b.compare_price });
+    const typed = { ...existing, ...b, id: existing.id, kind, category_id: Number(b.category_id) || null };
+    for (const key of ['featured', 'share_new', 'sell_alone']) typed[key] = on(b[key]);
+    editForm(res, typed, { error: err.message, chosen: picked, priceText: b.price, compareText: b.compare_price });
   } finally {
     await Promise.all(uploads.map((f) => fs.rm(f.path, { force: true })));
   }
-});
-r.post('/products/:id/delete', async (req, res) => {
+}
+
+for (const kind of ['pack', 'tool']) {
+  r.get(`/${kind}s/new`, (req, res) => editForm(res, { ...blank, kind }));
+  r.get(`/${kind}s/:id`, (req, res) => {
+    const p = find('products', req.params.id);
+    return p.kind === kind ? editForm(res, p) : res.redirect(editorOf(p));
+  });
+  r.post(`/${kind}s/:id`, upload, (req, res) => saveItem(kind, req, res));
+}
+r.get('/preview/:id', (req, res) => showProduct(req, res, catalog.productById(find('products', req.params.id).id), { preview: true }));
+r.post('/delete/:id', async (req, res) => {
   const p = find('products', req.params.id);
   const how = await catalog.deleteProduct(p.id);
-  done(res, '/admin/products', how === 'archived' ? `"${p.title}" has orders, so it was archived. Past buyers keep their downloads.` : `"${p.title}" was deleted.`);
+  done(res, `/admin/${p.kind}s`, [how === 'archived' ? `"${p.title}" has orders, so it was archived. Past buyers keep their downloads.` : `"${p.title}" was deleted.`, packNews()].filter(Boolean).join(' '));
 });
 r.post('/images/:id/delete', async (req, res) => {
   const img = find('product_images', req.params.id);
   await catalog.removeImage(img.id);
-  done(res, `/admin/products/${img.product_id}#images`, 'Image removed.');
+  done(res, `${editorOf(find('products', img.product_id))}#images`, 'Image removed.');
 });
 r.post('/images/:id/first', (req, res) => {
   const img = find('product_images', req.params.id);
   const { n } = db.get('SELECT MIN(sort) - 1 AS n FROM product_images WHERE product_id = ?', img.product_id);
   db.update('product_images', img.id, { sort: n });
-  done(res, `/admin/products/${img.product_id}#images`, 'Cover image changed.');
+  done(res, `${editorOf(find('products', img.product_id))}#images`, 'Cover image changed.');
 });
 r.post('/files/:id/delete', async (req, res) => {
   const f = find('product_files', req.params.id);
   await catalog.removeFile(f.id);
-  done(res, `/admin/products/${f.product_id}#files`, 'File removed.');
+  done(res, `${editorOf(find('products', f.product_id))}#files`, 'File removed.');
 });
 r.get('/files/:id/download', (req, res) => {
   const f = find('product_files', req.params.id);
   res.download(path.join(paths.files, f.stored_name), f.original_name);
 });
 r.post('/samples/remove', async (req, res) => {
-  let gone = 0;
-  for (const p of db.all("SELECT id FROM products WHERE sample = 1 AND status != 'archived'")) { await catalog.deleteProduct(p.id); gone++; }
-  done(res, '/admin/products', `${gone} sample products removed.`);
+  const samples = db.all("SELECT id FROM products WHERE sample = 1 AND status != 'archived'");
+  for (const p of samples) await catalog.deleteProduct(p.id);
+  done(res, '/admin/packs', [`${u.plural(samples.length, 'sample')} removed.`, packNews()].filter(Boolean).join(' '));
 });
 
 /* ---------- Categories ---------- */
 
 r.get('/categories', (req, res) => res.page('admin/categories', {
-  title: 'Categories', categories: db.all("SELECT c.*, (SELECT COUNT(*) FROM products p WHERE p.category_id = c.id AND p.status != 'archived') AS count FROM categories c ORDER BY sort, name"),
+  title: 'Categories', categories: db.all("SELECT c.*, (SELECT COUNT(*) FROM products p WHERE p.category_id = c.id AND p.kind = 'tool' AND p.status != 'archived') AS count FROM categories c ORDER BY sort, name"),
 }));
 r.post('/categories/:id', (req, res) => {
   const isNew = req.params.id === 'new';
@@ -285,7 +333,7 @@ r.post('/categories/:id', (req, res) => {
 });
 r.post('/categories/:id/delete', (req, res) => {
   db.run('DELETE FROM categories WHERE id = ?', find('categories', req.params.id).id);
-  done(res, '/admin/categories', 'Category deleted. Its products are still in the store without a category.');
+  done(res, '/admin/categories', 'Category deleted. Its tools are still in the store without a category.');
 });
 
 /* ---------- Customers ---------- */
@@ -368,7 +416,7 @@ r.post('/coupons/:id/delete', (req, res) => {
 
 r.get('/reviews', (req, res) => res.page('admin/reviews', {
   title: 'Reviews',
-  reviews: db.all(`SELECT r.*, p.title AS product_title, p.slug, o.id AS order_id, o.number FROM reviews r JOIN products p ON p.id = r.product_id
+  reviews: db.all(`SELECT r.*, p.title AS product_title, p.slug, p.kind, o.id AS order_id, o.number FROM reviews r JOIN products p ON p.id = r.product_id
     JOIN order_items oi ON oi.id = r.order_item_id JOIN orders o ON o.id = oi.order_id ORDER BY (r.status = 'pending') DESC, r.created_at DESC LIMIT 300`),
 }));
 r.post('/reviews/:id', (req, res) => {
@@ -425,7 +473,7 @@ r.post('/content/faqs/:id', (req, res) => {
 /* ---------- Settings ---------- */
 
 r.get('/settings', (req, res) => res.page('admin/settings', {
-  title: 'Settings', s: settings(), states: STATES,
+  title: 'Settings', s: settings(), states: STATES, themes: THEMES,
   razorpay: { ready: razorpayReady(), live: config.razorpay.keyId.startsWith('rzp_live_'), webhook: Boolean(config.razorpay.webhookSecret) },
   smtp: { ready: smtpReady(), host: config.smtp.host, from: config.smtp.from },
   mail: db.all('SELECT * FROM email_log ORDER BY id DESC LIMIT 15'),
@@ -450,6 +498,7 @@ r.post('/settings/:section', async (req, res) => {
   const values = {};
   for (const key of Object.keys(defaults)) if (key in b) values[key] = key === 'address' || key === 'hero_text' ? clean(b[key], 500) : oneLine(b[key], 300);
   for (const key of CHECKBOXES[section] || []) values[key] = b[key] ? '1' : '0';
+  if ('theme' in values && !THEMES[values.theme]) throw new UserError('Choose one of the colour themes.');
   if ('store_name' in values && !values.store_name) throw new UserError('The store needs a name.');
   for (const key of ['support_email', 'notify_email']) if (values[key]) values[key] = u.email(values[key]);
   for (const key of ['instagram', 'youtube', 'linkedin']) if (values[key]) values[key] = u.url(values[key], 'Social links');

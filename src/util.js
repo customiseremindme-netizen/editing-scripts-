@@ -96,6 +96,14 @@ export function csv(rows) {
   return '\ufeff' + rows.map((r) => r.map(cell).join(',')).join('\r\n');
 }
 
+/** Address of a product page: /pack/design-pack or /tool/colour-swap. */
+export const pageOf = (p) => `/${p.kind}/${p.slug}`;
+/** Colour class of a tool, from its category. Six colours, then they repeat. */
+export const tone = (p) => `c${p.tone ? ((p.tone - 1) % 6) + 1 : 0}`;
+/** Small sideways offsets, so a pile of boxes looks stacked by hand. */
+export const nudge = (i) => [0, 9, -6, 5, -9, 4, -4, 7, -3][i % 9];
+export const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
 /** Turns a YouTube or Vimeo link into its privacy-friendly embed address. */
 export function videoEmbed(link) {
   let m = /(?:youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/)|youtu\.be\/)([\w-]{11})/.exec(link || '');

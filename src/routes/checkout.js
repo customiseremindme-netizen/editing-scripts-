@@ -1,12 +1,15 @@
 import path from 'node:path';
+import { pipeline } from 'node:stream';
 import { Router } from 'express';
 import QRCode from 'qrcode';
 import { db } from '../db.js';
 import { config, paths } from '../config.js';
 import { settings, STATES, OUTSIDE_INDIA } from '../settings.js';
-import { now, clean, oneLine, UserError, email as parseEmail, lines, money } from '../util.js';
-import { cartProducts } from '../services/catalog.js';
+import { themeOf } from '../themes.js';
+import { now, clean, oneLine, UserError, email as parseEmail, lines, money, pageOf } from '../util.js';
+import * as catalog from '../services/catalog.js';
 import * as orders from '../services/orders.js';
+import { bundle } from '../services/bundle.js';
 import * as rp from '../services/razorpay.js';
 import { sendMail } from '../mailer.js';
 import { rateLimit } from '../security.js';
@@ -16,36 +19,49 @@ const checkoutLimit = rateLimit({ windowMs: 10 * 60_000, max: 20 });
 const lookupLimit = rateLimit({ windowMs: 15 * 60_000, max: 6 });
 const jar = { httpOnly: true, sameSite: 'lax', secure: config.https };
 
-const setCart = (res, ids) =>
-  ids.length ? res.cookie('cart', ids.join('.'), { ...jar, maxAge: 30 * 86400_000 }) : (res.clearCookie('cart', jar), res.clearCookie('coupon', jar));
+const setCart = (res, ids) => (ids.length ? res.cookie('cart', ids.join('.'), { ...jar, maxAge: 30 * 86400_000 }) : res.clearCookie('cart', jar));
 
-/** Current cart with live prices. A coupon that has stopped working is dropped with a reason. */
-function cartState(req) {
-  const products = cartProducts(req.cart);
+/**
+ * What is being bought, with live prices: one product from its own /buy link, or everything in the cart.
+ * A coupon that has stopped working is dropped with a reason.
+ */
+function basket(req) {
+  const only = req.params.slug;
+  const products = catalog.purchasable(only ? [catalog.productBySlug(only)?.id ?? 0] : req.cart);
   const subtotal = products.reduce((s, p) => s + p.price, 0);
   let price = { subtotal, discount: 0, total: subtotal, code: null }, couponError = '';
-  if (req.cookies.coupon) {
+  if (req.cookies.coupon && subtotal) {
     try { price = orders.priceWithCoupon(subtotal, req.cookies.coupon, req.user?.email); } catch (e) { couponError = e.message; }
   }
-  return { products, price, couponError };
+  return { products, price, couponError, self: only ? `/buy/${only}` : '/checkout', bigger: catalog.biggerPack(products, subtotal) };
 }
 
-r.get('/cart', (req, res) => res.page('store/cart', { title: 'Your cart', noindex: true, ...cartState(req) }));
+/** After a purchase, takes out of the cart whatever the buyer now has. */
+function clearBought(req, res, order) {
+  const have = new Set(db.all('SELECT x.product_id AS id FROM order_item_products x JOIN order_items oi ON oi.id = x.order_item_id WHERE oi.order_id = ?', order.id).map((x) => x.id));
+  if (req.cart.length) setCart(res, catalog.purchasable(req.cart).filter((p) => !catalog.contents(p).every((id) => have.has(id))).map((p) => p.id));
+  res.clearCookie('coupon', jar);
+}
+
+r.get('/cart', (req, res) => res.page('store/cart', { title: 'Your cart', noindex: true, ...basket(req) }));
 
 r.post('/cart/add', (req, res) => {
-  const id = Number(req.body.product);
-  if (!db.get("SELECT 1 FROM products WHERE id = ? AND status = 'published'", id || 0)) throw new UserError('That product is no longer available.', 404);
-  setCart(res, [...new Set([...req.cart, id])]);
-  res.redirect(303, req.body.buy ? '/checkout' : '/cart');
+  const [product] = catalog.purchasable([Number(req.body.product) || 0]);
+  if (!product) throw new UserError('That is not on sale at the moment.', 404);
+  const { ids, note } = catalog.addToCart(req.cart, product);
+  setCart(res, ids);
+  if (note) res.flash('ok', note);
+  res.redirect(303, '/cart');
 });
 r.post('/cart/remove', (req, res) => {
   setCart(res, req.cart.filter((id) => id !== Number(req.body.product)));
   res.redirect(303, '/cart');
 });
-r.post('/cart/coupon', rateLimit({ windowMs: 10 * 60_000, max: 30 }), (req, res) => {
-  const to = req.body.from === 'checkout' ? '/checkout' : '/cart';
+r.post('/coupon', rateLimit({ windowMs: 10 * 60_000, max: 30 }), (req, res) => {
+  const to = /^\/(cart|checkout|buy\/[a-z0-9-]+)$/.test(req.body.to) ? req.body.to : '/cart';
   if (req.body.remove) { res.clearCookie('coupon', jar); return res.redirect(303, to); }
-  const price = orders.priceWithCoupon(cartState(req).price.subtotal, req.body.code, req.user?.email);
+  req.params.slug = /^\/buy\/(.+)$/.exec(to)?.[1];
+  const price = orders.priceWithCoupon(basket(req).price.subtotal, req.body.code, req.user?.email);
   if (!price.code) throw new UserError('Enter a coupon code.');
   res.cookie('coupon', price.code, { ...jar, maxAge: 7 * 86400_000 });
   res.flash('ok', `Coupon ${price.code} applied.`);
@@ -54,28 +70,34 @@ r.post('/cart/coupon', rateLimit({ windowMs: 10 * 60_000, max: 30 }), (req, res)
 
 /* ---------- Checkout ---------- */
 
-function showCheckout(req, res, extra = {}) {
-  const state = cartState(req);
-  if (!state.products.length) return res.redirect('/cart');
+function showCheckout(req, res, next, extra = {}) {
+  const state = basket(req);
+  if (!state.products.length) {
+    // A tool that only comes in packs still has a page that says which ones.
+    const p = req.params.slug && catalog.productBySlug(req.params.slug);
+    if (p) return p.status === 'published' ? res.redirect(pageOf(p)) : next();
+    return req.params.slug ? next() : res.redirect('/cart');
+  }
   const last = req.user && db.get('SELECT * FROM orders WHERE user_id = ? ORDER BY id DESC LIMIT 1', req.user.id);
   res.page('store/checkout', {
     title: 'Checkout', noindex: true, ...state, methods: orders.paymentMethods(), states: STATES, outsideIndia: OUTSIDE_INDIA, error: '',
+    owned: req.user && state.products.length === 1 ? catalog.ownedBy(req.user.id, state.products[0]) : null,
     values: { name: req.user?.name || '', email: req.user?.email || '', phone: req.user?.phone || '', state: last?.state || '', company: last?.company || '', gstin: last?.gstin || '' },
     ...extra,
   });
 }
-r.get('/checkout', (req, res) => showCheckout(req, res));
 
-r.post('/checkout', checkoutLimit, async (req, res) => {
-  const { products, price } = cartState(req);
+async function placeOrder(req, res, next) {
+  const { products, price } = basket(req);
   if (!products.length) return res.redirect(303, '/cart');
+  const free = price.total === 0;
   let order;
   try {
     const methods = orders.paymentMethods();
-    const method = price.total === 0 ? 'free' : methods.find((m) => m.id === req.body.method)?.id;
+    const method = free ? 'free' : methods.find((m) => m.id === req.body.method)?.id;
     if (!method) throw new UserError(methods.length ? 'Choose how you would like to pay.' : 'This store cannot take payments yet. Please contact us to buy.');
-    if (![...STATES, OUTSIDE_INDIA].includes(req.body.state)) throw new UserError('Choose your state. It goes on the invoice.');
-    if (!req.body.agree) throw new UserError('Please accept the terms and refund policy to continue.');
+    if (!free && ![...STATES, OUTSIDE_INDIA].includes(req.body.state)) throw new UserError('Choose your state. It goes on the invoice.');
+    if (!free && !req.body.agree) throw new UserError('Please accept the terms and refund policy to continue.');
     if (Number(req.body.expected) !== price.total) throw new UserError(`The total has changed to ${money(price.total)}. Please check it and continue.`);
     order = orders.createOrder({ products, customer: req.body, userId: req.user?.id, couponCode: price.code, method });
     if (order.total === 0) orders.markPaid(order.id, { method: 'free', note: 'Free order, no payment needed' });
@@ -87,16 +109,23 @@ r.post('/checkout', checkoutLimit, async (req, res) => {
     if (order && order.total > 0) db.update('orders', order.id, { status: 'cancelled' });
     if (!err.expose) throw err;
     res.status(err.status || 400);
-    return showCheckout(req, res, { error: err.message, values: req.body, chosen: req.body.method });
+    return showCheckout(req, res, next, { error: err.message, values: req.body, chosen: req.body.method });
   }
-  if (order.total === 0) { setCart(res, []); return res.redirect(303, `/order/${order.token}`); }
+  if (order.total === 0) { clearBought(req, res, order); return res.redirect(303, `/order/${order.token}`); }
   res.redirect(303, `/pay/${order.token}`);
-});
+}
+
+r.get('/checkout', (req, res, next) => showCheckout(req, res, next));
+r.post('/checkout', checkoutLimit, placeOrder);
+// The pack picker on the home page is a plain form, so it works before any script has loaded.
+r.get('/buy', (req, res) => res.redirect(`/buy/${encodeURIComponent(oneLine(req.query.pack, 100)) || 'none'}`));
+r.get('/buy/:slug', (req, res, next) => showCheckout(req, res, next));
+r.post('/buy/:slug', checkoutLimit, placeOrder);
 
 function payable(req, res, next) {
   req.order = orders.orderByToken(req.params.token);
   if (!req.order) return next('router');
-  if (['paid', 'refunded'].includes(req.order.status)) { setCart(res, []); return res.redirect(303, `/order/${req.order.token}`); }
+  if (['paid', 'refunded'].includes(req.order.status)) { clearBought(req, res, req.order); return res.redirect(303, `/order/${req.order.token}`); }
   if (req.order.status === 'cancelled') throw new UserError('This order was cancelled. Please start a new one.', 410);
   next();
 }
@@ -111,7 +140,7 @@ r.get('/pay/:token', payable, async (req, res) => {
   if (order.payment_method === 'razorpay') {
     data.gateway = {
       key: config.razorpay.keyId, amount: order.total, currency: 'INR', order_id: order.gateway_order_id, name: s.store_name,
-      description: `Order ${order.number}`, prefill: { name: order.name, email: order.email, contact: order.phone },
+      description: `Order ${order.number}`, theme: { color: themeOf(s.theme).bg }, prefill: { name: order.name, email: order.email, contact: order.phone },
     };
   }
   res.page('store/pay', data);
@@ -124,21 +153,21 @@ r.post('/pay/:token/razorpay', payable, async (req, res) => {
   }
   // The signature proves the payment is real. Razorpay's own record decides whether it is complete.
   await orders.reconcile(req.order).catch((e) => console.error('Reconcile failed:', e.message));
-  setCart(res, []);
+  clearBought(req, res, req.order);
   res.redirect(303, `/order/${req.order.token}`);
 });
 
 r.post('/pay/:token/upi', payable, (req, res) => {
   if (req.order.payment_method !== 'upi') throw new UserError('This order uses another payment method.');
   orders.submitUpiReference(req.order, req.body.reference);
-  setCart(res, []);
+  clearBought(req, res, req.order);
   res.redirect(303, `/order/${req.order.token}`);
 });
 
 r.post('/pay/:token/test', payable, (req, res) => {
   if (!config.testPayments || req.order.payment_method !== 'test') throw new UserError('Test payments are turned off.', 403);
   orders.markPaid(req.order.id, { method: 'test', note: 'Test payment, no money moved' });
-  setCart(res, []);
+  clearBought(req, res, req.order);
   res.redirect(303, `/order/${req.order.token}`);
 });
 
@@ -166,7 +195,8 @@ r.get('/order/:token', async (req, res, next) => {
   if (order.status === 'pending' && order.gateway_order_id) order = await orders.reconcile(order).catch(() => order);
   // Holding the private link and being signed in with the same address is proof enough to file it in the account.
   if (req.user && !order.user_id && order.email.toLowerCase() === req.user.email.toLowerCase()) db.update('orders', order.id, { user_id: req.user.id });
-  const items = orders.orderItems(order.id).map((i) => ({ ...i, changes: lines(i.changelog) }));
+  const items = orders.orderItems(order.id);
+  for (const part of items.flatMap((i) => i.parts)) part.changes = lines(part.changelog);
   res.page('store/order', { title: `Order ${order.number}`, noindex: true, order, items });
 });
 
@@ -199,6 +229,17 @@ r.get('/download/:token/:file', (req, res, next) => {
     if (err && !res.headersSent) next(new UserError('That file could not be read. Please contact us.', 500));
   });
   if (req.method === 'GET' && !resumed) orders.recordDownload(item, file, req.ip);
+});
+
+/** Everything in one order line as a single ZIP, one folder per tool. */
+r.get('/download/:token', async (req, res) => {
+  const item = orders.findBundle(req.params.token);
+  const zip = await bundle(item);
+  res.set({ 'Cache-Control': 'private, no-store', 'Content-Length': String(zip.size) });
+  res.attachment(zip.name).type('application/zip');
+  if (req.method === 'HEAD') { zip.stream.destroy(); return res.end(); }
+  orders.recordDownload(item, null, req.ip);
+  pipeline(zip.stream, res, (err) => { if (err && err.code !== 'ERR_STREAM_PREMATURE_CLOSE') console.error('ZIP failed:', err.message); });
 });
 
 r.get('/find-order', (req, res) => res.page('store/find-order', { title: 'Find my order', noindex: true }));

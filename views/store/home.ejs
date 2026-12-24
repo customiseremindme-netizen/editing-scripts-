@@ -1,15 +1,77 @@
-<% const live = categories.filter((c) => c.count).slice(0, 6); const demo = newest.find((p) => p.demo_url && p.image); %>
-<section class="wall hero on-wall">
-  <div class="hero-text"><h1><%= store.hero_title || 'Tools that do the repeat work.' %></h1>
-    <p><%= store.hero_text || 'Scripts for Illustrator and Photoshop, Excel automations, invoice tools and AI skills. Pay once, download straight away and keep every update.' %></p>
-    <div class="cta"><a class="btn go" href="/shop">Browse all tools</a><% if (demo) { %><a class="btn" href="/product/<%= demo.slug %>">Try the <%= demo.title %></a><% } %></div></div>
-  <ul class="hang pegs<%= live.length === 5 ? ' n5' : '' %>"><% for (const c of live) { %><li><a href="/category/<%= c.slug %>"><%- include('../partials/tool', { name: c.slug }) %><span class="lab"><%= c.name %><small><%= c.count %> <%= c.count === 1 ? 'tool' : 'tools' %></small></span></a></li><% } %></ul>
-</section>
-<% if (featured.length) { %><section class="band"><div class="in"><div class="band-head"><h2>Start with these</h2><a href="/shop">See all <%= total %> tools</a></div><ul class="grid"><% for (const p of featured) { %><%- include('_card', { p }) %><% } %></ul></div></section>
-<% } else { %><section class="band"><div class="in none"><h2>The first tools are on their way</h2><p>Leave your email at the bottom of the page and we will write when they are here.</p></div></section><% } %>
-<% if (demo) { %><section class="band wall on-wall"><div class="in show"><a href="<%= demo.demo_url %>" target="_blank"><img src="/media/<%= demo.image %>.webp" alt="<%= demo.title %>" loading="lazy" width="1600" height="1200"></a>
-  <div><h2>Try it before you buy it</h2><p style="margin-top:16px;color:#e3efef"><%= demo.subtitle %></p><ul class="ticks"><% for (const l of lines(demo.included).slice(0, 4)) { %><li><%- include('../partials/icon', { name: 'check' }) %><span><%= l %></span></li><% } %></ul>
-  <div class="cta"><a class="btn go" href="<%= demo.demo_url %>" target="_blank">Open the live demo</a><a class="btn" href="/product/<%= demo.slug %>">Get it for <%= money(demo.price) %></a></div></div></div></section><% } %>
-<section class="band"><div class="in"><h2 style="margin-bottom:28px">From paying to working</h2><ol class="steps"><li><h3>Pay once</h3><p>UPI, card or net banking. There is no subscription and you do not need an account.</p></li><li><h3>Download straight away</h3><p>Your files appear on the order page as soon as the payment is confirmed, and in your email.</p></li><li><h3>Come back for updates</h3><p>When a tool improves, the same link gives you the new version at no extra cost.</p></li></ol></div></section>
-<% if (reviews.length) { %><section class="band ground"><div class="in"><h2 style="margin-bottom:28px">From people who bought them</h2><div class="revs"><% for (const v of reviews) { %><article class="rev"><%- include('_stars', { n: v.rating }) %><p><%= v.body %></p><b><%= v.name %></b><br><a class="small" href="/product/<%= v.slug %>"><%= v.product_title %></a></article><% } %></div></div></section><% } %>
-<% if (faqs.length) { %><section class="band ground"><div class="in faq"><div><h2>Before you buy</h2><p style="margin-top:16px" class="muted">Not sure a tool fits your setup? <a href="/contact">Ask us first</a>.</p></div><div><% for (const f of faqs) { %><details class="q"><summary><%= f.question %></summary><p><%= f.answer %></p></details><% } %></div></div></section><% } %>
+<%
+const [first, ...rest] = (store.hero_title || 'Skip the repeat work. Get the whole pack.').split(/(?<=[.!?])\s+/);
+const lead = store.hero_text || 'Small tools that take over the boring jobs in Illustrator, Photoshop and Excel. Packed together, for one price.';
+const picks = main ? packs.slice(-4).includes(main) ? packs.slice(-4) : [main, ...packs.slice(-3)] : [];
+const cats = [...new Map(tools.filter((t) => t.category_slug).map((t) => [t.category_slug, t])).values()];
+%>
+<section class="hero"><div class="wrap">
+  <div class="say"><h1><%= first %><% if (rest.length) { %> <em><%= rest.join(' ') %></em><% } %></h1><p class="lead"><%= lead %></p></div>
+  <% if (main) { %>
+  <%- include('_stack', { packs: picks, current: main, total }) %>
+  <form class="pick" id="pick" action="/buy">
+    <% if (picks.length > 1) { %><fieldset class="opts"><legend class="vh">Pick a pack</legend>
+      <% for (const p of picks) { %><label><input type="radio" name="pack" value="<%= p.slug %>" data-id="<%= p.id %>" data-title="<%= p.title %>" data-n="<%= Math.min(p.tools.length, 12) %>" data-count="<%= p.tools.length === total ? `All ${total} tools` : plural(p.tools.length, 'tool') %>" data-price="<%= p.price ? money(p.price) : 'Free' %>"<% if (p.id === main.id) { %> checked<% } %>><span><b><%= p.title %></b><small><%= p.tools.length === total ? `All ${total} tools` : plural(p.tools.length, 'tool') %></small><strong><%= p.price ? money(p.price) : 'Free' %></strong></span></label><% } %>
+    </fieldset><% } else { %><input type="hidden" name="pack" value="<%= main.slug %>"><% } %>
+    <div class="do"><button class="btn big"><span>Get the <span data-pick="title"><%= main.title %></span></span> <b data-pick="price"><%= main.price ? money(main.price) : 'Free' %></b></button><a class="go" href="#inside">See what's inside</a></div>
+    <ul class="ticks"><li><%- include('../partials/icon', { name: 'check', size: 18 }) %>Pay once</li><li><%- include('../partials/icon', { name: 'check', size: 18 }) %>Download straight away</li><li><%- include('../partials/icon', { name: 'check', size: 18 }) %>Free updates</li></ul>
+  </form>
+  <% } else { %><div class="pick"><p class="note">The first pack is on its way. Leave your email at the bottom of this page and we will tell you when it is out.</p></div><% } %>
+</div></section>
+
+<% if (tools.length) { %>
+<section class="sec" id="inside" style="background:var(--bg2)"><div class="wrap">
+  <div class="top" data-in><h2>What's in the box</h2><p class="lead">Open any tool to see what it does.</p></div>
+  <% if (cats.length > 1) { %><div class="filter" id="filter" role="group" aria-label="Show tools for"><button class="chip" aria-pressed="true" data-cat="">All <%= tools.length %></button><% for (const c of cats) { %><button class="chip <%= tone(c) %>" aria-pressed="false" data-cat="<%= c.category_slug %>"><%= c.category_name %></button><% } %></div><% } %>
+  <div class="spines" id="spines"><% tools.forEach((t, i) => { %><%- include('_spine', { t, i }) %><% }) %></div>
+  <% if (total > tools.length) { %><p style="margin-top:28px"><a class="go" href="/tools">See all <%= total %> tools <%- include('../partials/icon', { name: 'arrow' }) %></a></p><% } %>
+</div></section>
+<% } %>
+
+<% if (packs.length) { %>
+<section class="sec paper" id="packs"><div class="wrap">
+  <div class="top" data-in><h2>Pick your pack</h2><p class="lead">You pay once and keep the files. There is no subscription.</p></div>
+  <%- include('_shelf', { packs: packs.slice(0, 6), main }) %>
+  <% if (packs.length > 6) { %><p style="margin-top:40px"><a class="go" href="/packs">See all <%= packs.length %> packs <%- include('../partials/icon', { name: 'arrow' }) %></a></p><% } %>
+</div></section>
+
+<section class="sec" id="how"><div class="wrap">
+  <div class="top" data-in><h2>From payment to working</h2></div>
+  <ol class="steps" style="list-style:none">
+    <li data-in style="--k:0"><div class="shot c4"><div class="ui"><div class="row"><span><%= main.title %></span></div><div class="tot"><%= main.price ? money(main.price) : 'Free' %></div><div class="row"><span class="ok"><%- include('../partials/icon', { name: 'check', size: 18 }) %></span><b>Payment received</b></div></div></div><h3>1. Pay</h3><p class="mute">Pick a pack and pay online. You do not need an account.</p></li>
+    <li data-in style="--k:1"><div class="shot c2"><div class="ui"><div class="row"><b><%= main.title %>.zip</b></div><div class="meter"><i></i></div><% main.tools.slice(0, 3).forEach((t) => { %><div class="row <%= tone(t) %>"><i class="fold" style="--f:var(--c)"></i><%= t.title %></div><% }) %></div></div><h3>2. Download</h3><p class="mute">Everything comes in one ZIP, with a folder for each tool. The link is in your email too.</p></li>
+    <li data-in style="--k:2"><div class="shot c1"><div class="ui menu"><div>New</div><div>Export</div><div class="on row">Scripts</div><div class="row" style="padding-left:26px"><b><%= (main.tools[0] || {}).title || 'Your tool' %></b></div></div></div><h3>3. Run it</h3><p class="mute">Follow the short steps on each tool's page. No coding.</p></li>
+  </ol>
+</div></section>
+<% } %>
+
+<% if (demo || free) { %>
+<section class="sec" style="padding-top:0"><div class="wrap">
+  <div class="top" data-in><h2>Try one first</h2></div>
+  <div class="try">
+    <% if (demo) { %><article data-in><% if (demo.image) { %><div class="pic"><img src="/media/<%= demo.image %>.webp" alt="" width="1200" height="750" loading="lazy"></div><% } %><div class="words"><h3><%= demo.title %></h3><p class="mute"><%= demo.subtitle %></p><a class="btn" href="<%= demo.demo_url %>" target="_blank" rel="noopener">Open the live demo</a></div></article><% } %>
+    <% if (free) { %><article data-in style="--k:1"><% if (free.image) { %><div class="pic"><img src="/media/<%= free.image %>.webp" alt="" width="1200" height="750" loading="lazy"></div><% } %><div class="words"><h3><%= free.title %></h3><p class="mute"><%= free.subtitle %></p><a class="btn" href="/buy/<%= free.slug %>">Get it free</a></div></article><% } %>
+  </div>
+</div></section>
+<% } %>
+
+<% if (reviews.length) { %>
+<section class="sec" style="padding-top:0"><div class="wrap">
+  <div class="top" data-in><h2>What buyers say</h2></div>
+  <div class="quotes"><% for (const r of reviews) { %><figure><div><%- include('_stars', { rating: r.rating }) %><blockquote style="margin-top:10px"><%= r.body.length > 260 ? r.body.slice(0, 257).trimEnd() + '…' : r.body %></blockquote></div><figcaption><%= r.name %>, about the <a href="<%= pageOf(r) %>"><%= r.product_title %></a></figcaption></figure><% } %></div>
+</div></section>
+<% } %>
+
+<% if (faqs.length) { %>
+<section class="sec paper" id="questions"><div class="wrap faq">
+  <div class="top" data-in><h2>Questions</h2><p class="lead">Something else on your mind?</p><a class="go" href="/contact">Write to us <%- include('../partials/icon', { name: 'arrow' }) %></a></div>
+  <div class="qa"><% for (const f of faqs) { %><details><summary><%= f.question %><i class="pm"></i></summary><div><p><%= f.answer %></p></div></details><% } %></div>
+</div></section>
+<% } %>
+
+<% if (main) { %>
+<section class="last" id="last"><div class="wrap">
+  <div class="words" data-in><h2>One pack. A lot less clicking.</h2><a class="btn big" href="/buy/<%= main.slug %>">Get the <%= main.title %> <b><%= main.price ? money(main.price) : 'Free' %></b></a></div>
+  <%- include('_bars', { tools: main.tools }) %>
+</div></section>
+<div class="buybar" id="buybar"><div><strong data-pick="title"><%= main.title %></strong><span data-pick="price"><%= main.price ? money(main.price) : 'Free' %></span></div><a class="btn" data-pick="href" href="/buy/<%= main.slug %>">Get it</a></div>
+<% } %>

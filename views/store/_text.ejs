@@ -1,0 +1,4 @@
+<%# Description, video and reviews, for a pack or tool page. %>
+<% if (p.description) { %><div class="prose"><%- markdown(p.description) %></div><% } %>
+<% if (video) { %><iframe class="video" src="<%= video %>" title="Video of <%= p.title %>" loading="lazy" allow="fullscreen; picture-in-picture" allowfullscreen></iframe><% } %>
+<% if (reviews.length) { %><div id="reviews"><h2 style="font-size:36px;margin-bottom:24px">Reviews</h2><div class="rev"><% for (const v of reviews) { %><article><%- include('_stars', { rating: v.rating }) %><% if (v.body) { %><p><%= v.body %></p><% } %><p class="mute small"><%= v.name %>, <%= date(v.created_at) %></p><% if (v.reply) { %><p class="reply"><b><%= store.store_name %>:</b> <%= v.reply %></p><% } %></article><% } %></div></div><% } %>

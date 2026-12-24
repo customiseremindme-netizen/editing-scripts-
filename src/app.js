@@ -5,11 +5,12 @@ import express from 'express';
 import compression from 'compression';
 import { config, paths, ROOT } from './config.js';
 import { settings } from './settings.js';
-import { categories } from './services/catalog.js';
+import { headline } from './services/catalog.js';
 import { db } from './db.js';
 import { loadCustomer } from './auth.js';
 import { headers, blockCrossSite } from './security.js';
 import * as u from './util.js';
+import { themeOf, themeCss, markSvg } from './themes.js';
 import { STATUS_LABELS, METHOD_LABELS } from './services/orders.js';
 import store from './routes/store.js';
 import checkout, { webhook } from './routes/checkout.js';
@@ -38,6 +39,11 @@ export function createApp() {
   app.use(compression());
   app.get('/healthz', (req, res) => res.json({ ok: true, products: db.get('SELECT COUNT(*) AS n FROM products').n }));
 
+  app.get('/favicon.svg', (req, res) => {
+    const t = themeOf(settings().theme);
+    res.set('Cache-Control', 'public, max-age=3600').type('image/svg+xml').send(markSvg({ boxes: t.text, strap: t.hot, bg: t.bg }));
+  });
+
   const forever = { maxAge: '365d', immutable: true, index: false };
   app.use('/assets', express.static(path.join(ROOT, 'public'), config.production ? forever : { index: false }));
   app.use('/media', express.static(paths.images, forever));
@@ -50,7 +56,7 @@ export function createApp() {
   app.use(loadCustomer);
 
   Object.assign(app.locals, {
-    ...u, asset, config, STATUS_LABELS, METHOD_LABELS,
+    ...u, asset, config, STATUS_LABELS, METHOD_LABELS, themeOf, themeCss,
     json: (v) => JSON.stringify(v).replace(/</g, '\\u003c'),
   });
 
@@ -61,7 +67,8 @@ export function createApp() {
 
     res.flash = (type, text) => res.cookie('flash', JSON.stringify({ type, text }), { httpOnly: true, sameSite: 'lax', secure: config.https, maxAge: 60_000 });
     let flash = null;
-    if (req.cookies.flash && req.method === 'GET') {
+    // A page fetched ahead of a click must not use up the message meant for the next real visit.
+    if (req.cookies.flash && req.method === 'GET' && !/prefetch/.test(req.get('sec-purpose') || '')) {
       try { flash = JSON.parse(req.cookies.flash); } catch { /* ignore */ }
       res.clearCookie('flash', { httpOnly: true, sameSite: 'lax', secure: config.https });
     }
@@ -71,8 +78,9 @@ export function createApp() {
     res.page = (view, data = {}) => {
       const layout = data.layout || (view.startsWith('admin/') ? 'admin/layout' : 'store/layout');
       if (layout === 'store/layout') {
-        res.locals.navCategories ??= categories();
+        res.locals.headline ??= headline();
         res.locals.footerPages ??= db.all('SELECT slug, title FROM pages ORDER BY sort, id');
+        res.set('Speculation-Rules', '"/speculation-rules.json"');
       }
       app.render(view, { ...res.locals, ...data }, (err, body) => {
         if (err) return next(err);

@@ -224,6 +224,39 @@ const migrations = [
     created_at TEXT NOT NULL
   );
   `,
+
+  // 2: packs. A pack is a product that delivers several tools for one price.
+  `
+  ALTER TABLE products ADD COLUMN kind TEXT NOT NULL DEFAULT 'tool' CHECK (kind IN ('tool','pack'));
+  ALTER TABLE products ADD COLUMN sell_alone INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE products ADD COLUMN share_new INTEGER NOT NULL DEFAULT 1;
+  UPDATE products SET sell_alone = 1;
+
+  CREATE TABLE pack_items (
+    pack_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+    product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+    PRIMARY KEY (pack_id, product_id)
+  ) WITHOUT ROWID;
+  CREATE INDEX pack_items_product ON pack_items(product_id);
+
+  -- Every product whose files a line of an order unlocks: the pack itself and each tool in it.
+  -- Rows are only ever added, so changing a pack never takes a tool away from someone who paid.
+  CREATE TABLE order_item_products (
+    order_item_id INTEGER NOT NULL REFERENCES order_items(id) ON DELETE CASCADE,
+    product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+    PRIMARY KEY (order_item_id, product_id)
+  ) WITHOUT ROWID;
+  CREATE INDEX order_item_products_product ON order_item_products(product_id);
+  INSERT INTO order_item_products SELECT id, product_id FROM order_items WHERE product_id IS NOT NULL;
+
+  -- The download limit is per file, so a pack with many tools does not use it up. File 0 is the ZIP with everything.
+  CREATE TABLE download_counts (
+    order_item_id INTEGER NOT NULL REFERENCES order_items(id) ON DELETE CASCADE,
+    file_id INTEGER NOT NULL,
+    n INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (order_item_id, file_id)
+  ) WITHOUT ROWID;
+  `,
 ];
 
 ensureDirs();

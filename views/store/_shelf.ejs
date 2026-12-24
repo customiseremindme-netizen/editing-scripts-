@@ -1,0 +1,17 @@
+<div class="shelf">
+<% packs.forEach((p, i) => { const top = main && p.id === main.id; %>
+  <article class="pk" data-in style="--k:<%= i %>">
+    <%- include('_bars', { tools: p.tools }) %>
+    <div class="about">
+      <h3><a href="<%= pageOf(p) %>" style="text-decoration:none"><%= p.title %></a></h3>
+      <p><%= p.subtitle %></p>
+      <div class="buy">
+        <p class="price"><%= p.price ? money(p.price) : 'Free' %><% if (p.compare_price) { %> <s><%= money(p.compare_price) %></s><% } %></p>
+        <% if (p.apart) { %><p class="save">Bought separately: <%= money(p.apart) %></p><% } %>
+        <a class="btn wide <%= top ? '' : 'dark' %>" href="/buy/<%= p.slug %>">Get the <%= p.title %></a>
+        <a class="go" href="<%= pageOf(p) %>">See what's inside <%- include('../partials/icon', { name: 'arrow' }) %></a>
+      </div>
+    </div>
+  </article>
+<% }) %>
+</div>

@@ -1,0 +1,7 @@
+<div class="wrap page">
+  <div class="top"><h1><%= q ? `Results for “${q}”` : category ? category.name : 'Tools' %></h1><p class="lead"><%= category?.description || 'Open any tool to see what it does and which packs it comes in.' %></p></div>
+  <form class="find" action="/tools" role="search" style="margin-bottom:22px"><input type="search" name="q" value="<%= q %>" placeholder="Search tools" aria-label="Search tools"><button class="btn sm">Search</button></form>
+  <nav class="filter" aria-label="Kinds of tools"><a class="chip" href="/tools"<% if (!category && !q) { %> aria-current="page"<% } %>>All</a><% for (const c of categories) if (c.count) { %><a class="chip <%= tone({ tone: c.id }) %>" href="/tools/<%= c.slug %>"<% if (category?.id === c.id) { %> aria-current="page"<% } %>><%= c.name %></a><% } %></nav>
+  <% if (tools.length) { %><div class="spines"><% tools.forEach((t, i) => { %><%- include('_spine', { t, i }) %><% }) %></div>
+  <% } else { %><div class="none"><p>Nothing here matches that. Try a shorter word, or tell us what you need.</p><a class="btn" href="/contact?about=<%= encodeURIComponent(q ? `Looking for: ${q}` : 'A tool I need') %>">Ask for a tool</a></div><% } %>
+</div>

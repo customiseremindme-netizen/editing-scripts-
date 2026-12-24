@@ -1,14 +1,21 @@
-<% const v = (k) => values[k] || ''; const picked = locals.chosen || methods[0]?.id; %>
-<section class="band"><div class="in"><h1 class="page-h" style="margin-bottom:26px">Checkout</h1>
-<% if (error) { %><p class="note error" role="alert"><%= error %></p><% } %>
-<div class="co"><form id="co" class="panel" method="post" action="/checkout" data-once><input type="hidden" name="expected" value="<%= price.total %>">
-  <h2 class="sec">Your details</h2><% if (!user) { %><p class="muted">No account needed. If you have one, <a href="/login?next=/checkout">sign in</a> to keep this order in your library.</p><% } %>
-  <label class="fld">Email<input type="email" name="email" value="<%= v('email') %>" autocomplete="email" required><small>We send your download link here.</small></label>
-  <div class="two"><label class="fld">Name<input name="name" value="<%= v('name') %>" autocomplete="name" required minlength="2"></label><label class="fld">Phone<input type="tel" name="phone" value="<%= v('phone') %>" autocomplete="tel"<%= price.total ? ' required' : '' %>></label></div>
-  <label class="fld">State<select name="state" autocomplete="address-level1" required><option value="">Choose your state</option><% for (const s of [...states, outsideIndia]) { %><option<%= v('state') === s ? ' selected' : '' %>><%= s %></option><% } %></select></label>
-  <details<%= v('gstin') || v('company') ? ' open' : '' %>><summary>Add company details to the invoice</summary><div class="two" style="margin-top:14px"><label class="fld">Company<input name="company" value="<%= v('company') %>" autocomplete="organization"></label><label class="fld">GSTIN<input name="gstin" value="<%= v('gstin') %>" maxlength="15" autocapitalize="characters"></label></div></details>
-  <% if (price.total) { %><fieldset class="pay"><legend>How would you like to pay?</legend><% for (const m of methods) { %><label class="opt"><input type="radio" name="method" value="<%= m.id %>"<%= picked === m.id ? ' checked' : '' %> required><span><b><%= m.label %></b><small><%= m.hint %></small></span></label><% } %><% if (!methods.length) { %><p class="note error">Payments are not set up yet. <a href="/contact">Contact us</a> to buy.</p><% } %></fieldset><% } %>
-  <label class="tick"><input type="checkbox" name="agree" value="1" required<%= v('agree') ? ' checked' : '' %>><span>I accept the <a href="/info/terms" target="_blank">terms</a> and the <a href="/info/refunds" target="_blank">refund policy</a> for digital products.</span></label>
-  <button class="btn go wide"<%= price.total && !methods.length ? ' disabled' : '' %>><%= price.total ? `Pay ${money(price.total)}` : 'Get my files' %></button>
+<% const v = (k) => values[k] || ''; const picked = locals.chosen || methods[0]?.id; const free = price.total === 0; %>
+<div class="wrap page"><div class="top"><h1><%= free ? 'Get your files' : 'Checkout' %></h1></div>
+<div class="two co">
+<form id="co" class="sheet paper fields" method="post" action="<%= self %>" data-once data-keep>
+  <input type="hidden" name="expected" value="<%= price.total %>">
+  <% if (owned) { %><p class="note">You already have this. <a href="/order/<%= owned %>">Open your downloads</a></p><% } %>
+  <% if (error) { %><p class="note error" role="alert"><%= error %></p><% } %>
+  <% if (!user) { %><p class="mute">You do not need an account. If you have one, <a href="/login?next=<%= encodeURIComponent(self) %>">sign in</a> to keep this order in it.</p><% } %>
+  <label class="f">Email<input type="email" name="email" value="<%= v('email') %>" autocomplete="email" required><small>Your download link goes here.</small></label>
+  <% if (free) { %><label class="f">Name<input name="name" value="<%= v('name') %>" autocomplete="name" required minlength="2"></label>
+  <% } else { %>
+  <div class="pair"><label class="f">Name<input name="name" value="<%= v('name') %>" autocomplete="name" required minlength="2"></label><label class="f">Phone<input type="tel" name="phone" value="<%= v('phone') %>" autocomplete="tel" required></label></div>
+  <label class="f">State<select name="state" autocomplete="address-level1" required><option value="">Choose your state</option><% for (const s of [...states, outsideIndia]) { %><option<%= v('state') === s ? ' selected' : '' %>><%= s %></option><% } %></select></label>
+  <details class="more"<%= v('gstin') || v('company') ? ' open' : '' %>><summary>Add company and GSTIN to the invoice</summary><div class="pair"><label class="f">Company<input name="company" value="<%= v('company') %>" autocomplete="organization"></label><label class="f">GSTIN<input name="gstin" value="<%= v('gstin') %>" maxlength="15" autocapitalize="characters"></label></div></details>
+  <fieldset class="ways"><legend style="font-weight:600;margin-bottom:10px">How would you like to pay?</legend><% for (const m of methods) { %><label class="way"><input type="radio" name="method" value="<%= m.id %>"<%= picked === m.id ? ' checked' : '' %> required><span><b><%= m.label %></b><small><%= m.hint %></small></span></label><% } %><% if (!methods.length) { %><p class="note error">Payments are not set up yet. <a href="/contact">Contact us</a> to buy.</p><% } %></fieldset>
+  <label class="check"><input type="checkbox" name="agree" value="1" required<%= v('agree') ? ' checked' : '' %>><span>I accept the <a href="/info/terms" target="_blank">terms</a> and the <a href="/info/refunds" target="_blank">refund policy</a> for digital products.</span></label>
+  <% } %>
+  <button class="btn big wide"<%= !free && !methods.length ? ' disabled' : '' %>><%= free ? 'Get my files' : `Pay ${money(price.total)}` %></button>
 </form>
-<aside class="panel"><h2 class="sec">Your order</h2><ul class="lines mini"><% for (const p of products) { %><li><span><%= p.title %></span><span class="r"><%= p.price ? money(p.price) : 'Free' %></span></li><% } %></ul><%- include('_coupon', { from: 'checkout' }) %><%- include('_sum') %><p class="muted small" style="margin:0"><a href="/cart">Change your cart</a></p></aside></div></div></section>
+<aside class="fields sticky"><ul class="lines"><% for (const p of products) { %><%- include('_line', { p }) %><% } %></ul><%- include('_coupon', { to: self }) %><%- include('_sum') %><%- include('_offer') %><% if (self === '/checkout') { %><p class="small"><a href="/cart">Change your cart</a></p><% } %></aside>
+</div></div>

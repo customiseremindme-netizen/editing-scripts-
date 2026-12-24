@@ -4,6 +4,7 @@ import { config } from '../config.js';
 import { settings } from '../settings.js';
 import { now, token, day, UserError, oneLine, money, email as parseEmail } from '../util.js';
 import { sendMail, notifyOwner } from '../mailer.js';
+import { contents } from './catalog.js';
 import * as rp from './razorpay.js';
 
 export const STATUS_LABELS = { pending: 'Unpaid', review: 'Check payment', paid: 'Paid', refunded: 'Refunded', cancelled: 'Cancelled' };
@@ -17,14 +18,26 @@ export const orderByToken = (t) => db.get('SELECT * FROM orders WHERE token = ?'
 export const orderEvents = (id) => db.all('SELECT * FROM order_events WHERE order_id = ? ORDER BY id DESC', id);
 export const addEvent = (orderId, text) => db.insert('order_events', { order_id: orderId, text, created_at: now() });
 
+/** Lines of an order. Each has "parts": everything it unlocks, the pack's own files first and then tool by tool. */
 export function orderItems(orderId) {
   const items = db.all(
-    `SELECT oi.*, p.slug, p.version, p.changelog,
+    `SELECT oi.*, p.slug, p.kind, p.version, COALESCE(p.category_id, 0) AS tone,
       (SELECT filename FROM product_images i WHERE i.product_id = p.id ORDER BY sort, id LIMIT 1) AS image,
       (SELECT rating FROM reviews r WHERE r.order_item_id = oi.id) AS my_rating
      FROM order_items oi LEFT JOIN products p ON p.id = oi.product_id WHERE oi.order_id = ? ORDER BY oi.id`, orderId);
   for (const item of items) {
-    item.files = item.product_id ? db.all('SELECT id, original_name, size FROM product_files WHERE product_id = ? ORDER BY id', item.product_id) : [];
+    item.parts = db.all(
+      `SELECT p.id, p.title, p.subtitle, p.slug, p.kind, p.status, p.version, p.changelog, p.works_with, c.name AS category_name, c.slug AS category_slug, COALESCE(c.id, 0) AS tone,
+        (SELECT filename FROM product_images i WHERE i.product_id = p.id ORDER BY sort, id LIMIT 1) AS image
+       FROM order_item_products x JOIN products p ON p.id = x.product_id LEFT JOIN categories c ON c.id = p.category_id
+       WHERE x.order_item_id = ? ORDER BY (p.kind = 'pack') DESC, COALESCE(c.sort, 999), p.id`, item.id);
+    for (const part of item.parts) {
+      part.files = db.all(
+        `SELECT f.id, f.original_name, f.stored_name, f.size, COALESCE(d.n, 0) AS downloaded FROM product_files f
+         LEFT JOIN download_counts d ON d.file_id = f.id AND d.order_item_id = ? WHERE f.product_id = ? ORDER BY f.id`, item.id, part.id);
+    }
+    item.tools = item.parts.filter((p) => p.kind === 'tool');
+    item.files = item.parts.flatMap((p) => p.files);
   }
   return items;
 }
@@ -90,9 +103,10 @@ export function createOrder({ products, customer, userId = null, couponCode, met
       payment_method: price.total === 0 && method !== 'manual' ? 'free' : method, created_at: now(),
     });
     const paid = spread(products.map((p) => p.price), price.total);
-    products.forEach((p, i) => db.insert('order_items', {
-      order_id: orderId, product_id: p.id, title: p.title, price: p.price, paid_amount: paid[i], download_token: token(24),
-    }));
+    products.forEach((p, i) => {
+      const itemId = db.insert('order_items', { order_id: orderId, product_id: p.id, title: p.title, price: p.price, paid_amount: paid[i], download_token: token(24) });
+      for (const productId of new Set([p.id, ...contents(p)])) db.insert('order_item_products', { order_item_id: itemId, product_id: productId });
+    });
     addEvent(orderId, 'Order created');
     return orderId;
   });
@@ -227,30 +241,53 @@ export async function refundOrder(orderId) {
 
 /* ---------- Downloads ---------- */
 
-export function findDownload(itemToken, fileId) {
+const WHOLE = 0; // stands for "everything in one ZIP" in download_counts
+
+/** Checks that a private link may still be used and returns the order line behind it. */
+function openLine(itemToken, fileId) {
   const item = db.get(
     `SELECT oi.*, o.status, o.number FROM order_items oi JOIN orders o ON o.id = oi.order_id WHERE oi.download_token = ?`, String(itemToken));
   if (!item) throw new UserError('This download link is not valid.', 404);
   if (item.status !== 'paid') throw new UserError('Downloads are not available for this order.', 403);
   if (item.download_expires_at && item.download_expires_at < now()) throw new UserError('This download link has expired. Contact us and we will renew it.', 403);
-  if (item.download_limit && item.download_count >= item.download_limit) throw new UserError('This download has reached its limit. Contact us and we will reset it.', 403);
-  const file = db.get('SELECT * FROM product_files WHERE id = ? AND product_id = ?', Number(fileId) || 0, item.product_id);
+  const used = db.get('SELECT n FROM download_counts WHERE order_item_id = ? AND file_id = ?', item.id, fileId)?.n || 0;
+  if (item.download_limit && used >= item.download_limit) throw new UserError('This download has reached its limit. Contact us and we will reset it.', 403);
+  return item;
+}
+
+export function findDownload(itemToken, fileId) {
+  const id = Number(fileId) || -1;
+  const item = openLine(itemToken, id);
+  const file = db.get(
+    'SELECT f.* FROM product_files f JOIN order_item_products x ON x.product_id = f.product_id WHERE f.id = ? AND x.order_item_id = ?', id, item.id);
   if (!file) throw new UserError('That file is no longer available.', 404);
   return { item, file };
 }
 
+/** Everything one order line unlocks, for the ZIP. */
+export function findBundle(itemToken) {
+  const { id, order_id: orderId } = openLine(itemToken, WHOLE);
+  const item = orderItems(orderId).find((i) => i.id === id);
+  if (!item.files.length) throw new UserError('Those files are no longer available.', 404);
+  return item;
+}
+
+/** Without a file, this counts the ZIP with everything. */
 export function recordDownload(item, file, ip) {
   db.tx(() => {
     db.run('UPDATE order_items SET download_count = download_count + 1 WHERE id = ?', item.id);
-    db.insert('downloads', { order_item_id: item.id, file_name: file.original_name, ip: ip || '', created_at: now() });
+    db.run('INSERT INTO download_counts (order_item_id, file_id, n) VALUES (?, ?, 1) ON CONFLICT DO UPDATE SET n = n + 1', item.id, file?.id ?? WHOLE);
+    db.insert('downloads', { order_item_id: item.id, file_name: file?.original_name ?? `${item.title} (everything, ZIP)`, ip: ip || '', created_at: now() });
   });
 }
 
 export function resetDownloads(orderId) {
   const daysValid = Number(settings().download_days) || 0;
-  db.run('UPDATE order_items SET download_count = 0, download_expires_at = ? WHERE order_id = ?',
-    daysValid ? new Date(Date.now() + daysValid * 86400_000).toISOString() : null, orderId);
-  addEvent(orderId, 'Download limit reset');
+  db.tx(() => {
+    db.run('DELETE FROM download_counts WHERE order_item_id IN (SELECT id FROM order_items WHERE order_id = ?)', orderId);
+    db.run('UPDATE order_items SET download_expires_at = ? WHERE order_id = ?', daysValid ? new Date(Date.now() + daysValid * 86400_000).toISOString() : null, orderId);
+    addEvent(orderId, 'Download limit reset');
+  });
 }
 
 export const paymentMethods = () => {
